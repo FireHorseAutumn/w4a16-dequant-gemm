@@ -11,6 +11,9 @@ smaller cache, not wall time, dequant at load being instruction-bound.
 FP8 KV's footing is accuracy (rel L2 2.6e-2 vs W4's 1.2e-1), not speed.
 R4 (MXFP4) and the R1–R3 GEMM rungs below. Governor-pinned numbers.**
 
+The GEMM comparisons below use a two-pass baseline: a dequantization kernel
+followed by cuBLAS. They are not Marlin-class SOTA results.
+
 ## The kernel
 
 Fused weight-dequantization GEMM (W4A16 class): packed 4-bit weights with
