@@ -480,3 +480,15 @@ Matching Marlin-class SOTA is months of work and not the point. The portfolio
 piece is: bottleneck identified, pipeline fused, measured honestly. Bench-size
 correctness is covered by the bitwise dequant gate only; the FP64 oracle is
 gated at small sizes, so no precision claim is made at benchmark scale.
+
+## Future directions / restart
+
+- **Activation:** owner review must reconcile the old active queue with the
+  completed R8/audit state. No new MMA optimization is chartered; the staging
+  lever is measured out.
+- **Next action:** if a later vLLM study explicitly needs it, reuse the
+  quantized-GEMM or paged-attention harnesses, measured rejections, and error
+  analysis for a study-specific validation artifact. This is not a code
+  dependency or a new priority.
+- **First gate:** CTest 2/2 and the relevant existing oracle and recorded
+  baseline before making any new comparison.
