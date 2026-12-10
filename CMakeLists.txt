@@ -58,6 +58,12 @@ target_link_libraries(test_gpu PRIVATE w4 CUDA::cublas)
 target_compile_options(test_gpu PRIVATE -Wall -Wextra)
 add_test(NAME gpu COMMAND test_gpu)
 
+# Focused runner for the equal-bytes gates. The same gate functions also run
+# inside test_gpu, so the standard CTest suite stays 2/2.
+add_executable(test_kv_next tests/test_kv_next.cu)
+target_link_libraries(test_kv_next PRIVATE w4)
+target_compile_options(test_kv_next PRIVATE -Wall -Wextra)
+
 add_executable(bench_baseline benchmarks/bench_baseline.cu)
 target_link_libraries(bench_baseline PRIVATE w4 CUDA::cublas)
 target_compile_options(bench_baseline PRIVATE -Wall -Wextra)
@@ -84,4 +90,10 @@ target_link_libraries(bench_attention PRIVATE w4 CUDA::cublas)
 target_compile_options(bench_attention PRIVATE -Wall -Wextra)
 target_compile_definitions(bench_attention PRIVATE
   W4_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
+  W4_BUILD_TYPE="${CMAKE_BUILD_TYPE}")
+
+add_executable(bench_equal_bytes benchmarks/bench_equal_bytes.cu)
+target_link_libraries(bench_equal_bytes PRIVATE w4)
+target_compile_options(bench_equal_bytes PRIVATE -Wall -Wextra)
+target_compile_definitions(bench_equal_bytes PRIVATE
   W4_BUILD_TYPE="${CMAKE_BUILD_TYPE}")

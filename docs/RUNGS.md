@@ -421,21 +421,62 @@ Deep line-by-line audit of code and tests (branch `correctness-pass`):
   wrap), the fused x pre-pass grid guarded (`ceil(M*K/256)` on
   gridDim.x), the MXFP4 subnormal-amax floor taken before log2.
 - compute-sanitizer memcheck and racecheck clean.
-- Current suite: CTest 2/2 = 930 device + 212928 host checks, zero
-  warnings.
+- Audit suite at landing: CTest 2/2 = 930 device + 212928 host checks, zero
+  warnings. The 2026-12-09 equal-payload gates below bring the current total to
+  957 device + 212928 host checks.
+
+## Equal-payload KV experiment (2026-12-09)
+
+Contents: `include/w4/kvequalbytes.cuh`, `benchmarks/bench_equal_bytes.cu`,
+and the equal-bytes portion of `tests/kv_next_gates.cuh`.
+
+- The real split-S FP16 kernel runs at S and the real split-S W4 kernel runs
+  at 4S. Fixed large shapes are H in {8, 32}, S in {2048, 8192}, D=128,
+  gs=128, symmetric W4. Seeds start at 0xE4B17E5 and advance by 7919 per case.
+- Nominal K/V payload is 4*H*S*D bytes on both sides. W4 scales, zero points,
+  packed-row padding, split-S partials, and correctness hooks are accounted
+  separately. Contiguous block-table bytes are zero. Payload equality is never
+  reported as total-cache equality.
+- Predeclared correctness gates: FP16 and W4 each match their FP64 references
+  at rel L2 <= 1e-3, W4 K/V hooks are bitwise, W4 output against its
+  unquantized FP16 4S reference is <= 2e-1, and cache quantization error is
+  <= 2e-1. Timing is refused if any gate fails.
+- Predeclared latency rule, only after full controlled benchmark admission: two warmups per
+  path, nine interleaved measured pairs, and at every shape independently
+  median W4(4S) <= 1.10 * median FP16(S). No aggregate ratio can hide a failed
+  shape.
+- All four large configurations executed in correctness-only mode. Hooks were
+  bitwise everywhere. Worst FP16 reference error was 2.119144e-4, worst W4
+  dequantized-reference error was 2.162331e-4, worst W4 output error against
+  its unquantized 4S reference was 1.833793e-1, and worst cache quantization
+  error was 1.172917e-1.
+- At H=32/S=8192/W4 S=32768, each nominal payload and the actual W4 packed
+  codes are 134217728 bytes. W4 scales add 4194304 bytes, so W4 cache storage
+  is 138412032 bytes against FP16's 134217728. Split-S requested partials are
+  2129920 versus 532480 bytes. These buffers are not equal in total.
+- The three small real-path cases also passed, including asymmetric zero
+  points, a 260-position W4 tile crossing, and ragged D=44. At D=44 the nominal
+  payloads are both 2992 bytes, but W4 packed codes occupy 3264 bytes before a
+  further 544 scale bytes. The accounting reports this distinction explicitly.
+
+No equal-payload timing was run. These are correctness and accounting results,
+not a latency result.
 
 ## Open levers
 
 - The chunk-staged shared-memory V pass for the small-cache KV loss.
+- Equal-payload latency timing after full controlled benchmark admission. Implementation,
+  large-shape correctness, and accuracy gates are complete; the latency
+  hypothesis is not validated.
 - The paged power-of-two fast path.
-- The equal-bytes experiment the flash path now reaches: W4 at 4x the
-  context length for the FP16 cache's bytes, at the same latency class.
 - Emulated formats beyond the two landed (MXFP4 GEMM, E4M3 KV).
 
 ## Ceiling honesty
 
 Matching Marlin-class SOTA is months of work and not the point. The
 portfolio piece is: bottleneck identified, pipeline fused, measured
-honestly. Bench-size correctness is covered by the bitwise dequant gate
-only; the FP64 oracle is gated at small sizes, so no precision claim is
-made at benchmark scale.
+honestly. For the original GEMM and attention benchmark tables, bench-size
+correctness is covered by the bitwise dequant gate only; their FP64 oracle is
+gated at small sizes, so those tables make no precision claim at benchmark
+scale. The new equal-payload experiment separately ran explicit FP64 references
+at all four large shapes, with the summary recorded above.

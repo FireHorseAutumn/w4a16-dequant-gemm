@@ -32,7 +32,11 @@
 //      DISPATCH_MMA_MIN_M, MMA from there), and the w_out hook must stay
 //      bitwise through the dispatch; entry contracts throw on both sides
 //      of the threshold.
-
+//   9. Equal-payload KV: FP16 at S and W4 at 4S both execute through flash,
+//      with exact byte accounting, FP64 references, accuracy gates, and
+//      bitwise K/V hooks. The benchmark's timing mode is opt-in and blocked
+//      until MEAS-B admission.
+//
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -45,6 +49,8 @@
 #include "w4/kvpaged.hpp"
 #include "w4/mma.cuh"
 #include "w4/mxfused.cuh"
+
+#include "kv_next_gates.cuh"
 
 struct Cfg {
   int M, N, K, gs;
@@ -1482,6 +1488,10 @@ int main() {
       cudaFree(btA_d);
     }
   }
+
+  const auto next = w4::test::run_kv_next_gates();
+  checks += next.checks;
+  fails += next.fails;
 
   cublasDestroy(cb);
 

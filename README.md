@@ -12,8 +12,13 @@ reference class is Marlin / AWQ / TensorRT-LLM.
   (E2M1 + E8M0) variants of all three, and KV-cache decode attention
   (single-block, split-S flash, FP8 E4M3 cache, paged with prefix
   sharing).
-- CTest 2/2: 930 device + 212928 host checks, zero warnings.
-  compute-sanitizer memcheck and racecheck clean.
+- Equal-payload FP16 at S versus W4 at 4S is implemented through both real
+  flash paths, with exact cache and scratch accounting, FP64 references, and
+  bitwise dequant hooks.
+- CTest 2/2: 957 device + 212928 host checks, zero warnings. The focused
+  `test_kv_next` runner contributes 27 of the device checks.
+- The equal-payload timing comparison awaits controlled benchmark conditions.
+  Existing pinned benchmark JSONs are unchanged.
 - The group-walk classes vLLM's exllama kernels get wrong
   (vllm-project/vllm#60921) are gated here and pass.
 
@@ -57,8 +62,15 @@ ctest --test-dir build
 ```
 
 Benchmarks: `build/bench_baseline`, `build/bench_fused`,
-`build/bench_mx`, `build/bench_attention`. Raw reps + machine metadata
-land in `data/`.
+`build/bench_mx`, `build/bench_attention`, `build/bench_equal_bytes`. Raw reps
++ machine metadata land in `data/` for the original benchmarks. The equal-bytes
+benchmark writes to stdout unless `--out=path` is given and defaults to
+correctness-only. Timing requires both `--timing` and `--meas-b-admitted`
+after the controlled benchmark checks pass. Its latency rule and large shapes
+are fixed in `include/w4/kvequalbytes.cuh`.
+
+Focused KV gates: `build/test_kv_next`. These same gates also run inside
+`test_gpu`, so the standard suite remains CTest 2/2.
 
 ## Layout
 
@@ -66,24 +78,34 @@ land in `data/`.
   device share `dequant_one`: reference and pipeline are the same
   arithmetic.
 - `include/w4/dequant.cuh`, `fused.cuh`, `mma.cuh`, `dispatch.cuh`: the
-  the W4 kernels and the M=9 dispatcher.
+  W4 kernels and the M=9 dispatcher.
 - `include/w4/mx.hpp`, `mxfused.cuh`: MXFP4 format and kernels.
 - `include/w4/kvcache.hpp`, `kvattention.cuh`, `kvflash.cuh`,
   `kvfp8.hpp`, `kvpaged.hpp`: KV-cache decode attention.
-- `tests/`: oracle and device gates. `benchmarks/`: timing harnesses
-  and `error_analysis.cpp`.
+- `include/w4/kvequalbytes.cuh`: FP16 at S versus W4 at 4S, exact byte
+  accounting, FP64 references, correctness gates, and opt-in timing.
+- `tests/`: oracle, device, and focused KV gates. `benchmarks/`: timing
+  harnesses and `error_analysis.cpp`.
 
 ## Deeper reading
 
-- `docs/RUNGS.md`: the full engineering record: every rung, every
-  pinned table, every measured rejection.
-- `ERROR_ANALYSIS.md`: where the quantization error lives, group-size
-  sensitivity, fixed-seed reproducible.
+- [Full engineering record](docs/RUNGS.md): every rung, every pinned table,
+  every measured rejection.
+- [Error analysis](ERROR_ANALYSIS.md): where the quantization error lives,
+  group-size sensitivity, fixed-seed reproducible.
 
 ## Ceiling honesty
 
 Matching Marlin-class SOTA is months of work and not the point. The
 piece is: bottleneck identified, pipeline fused, measured honestly.
-Bench-size correctness is covered by the bitwise dequant gate only; the
-FP64 oracle is gated at small sizes, so no precision claim is made at
-benchmark scale.
+For the original GEMM and attention benchmark tables, bench-size correctness
+is covered by the bitwise dequant gate only; their FP64 oracle is gated at
+small sizes, so those tables make no precision claim at benchmark scale. The
+new equal-payload experiment is separate: its four large configurations all
+executed explicit FP64 references. The correctness and accounting results are
+recorded in `docs/RUNGS.md`.
+
+## Next measurements
+
+Run the fixed equal-payload latency matrix under controlled benchmark
+conditions. The latency hypothesis is not validated by the correctness results.
