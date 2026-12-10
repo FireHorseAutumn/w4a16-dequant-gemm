@@ -2,8 +2,8 @@
 
 // KV-cache-quantized decode attention (R5), host side: cache format,
 // quantizer, and FP64 reference. The cache is H independent head slabs of
-// the existing PackedW format — positions are rows (N = S), head dim is the
-// contracted axis (K = D), groups partition D — so the R1 quantizer, the
+// the existing PackedW format: positions are rows (N = S), head dim is the
+// contracted axis (K = D), groups partition D. The R1 quantizer, the
 // zero-bracketing fix, and the whole gate matrix carry over unchanged.
 // Contiguous layout, not paged: paging is a serving-systems concern and
 // changes nothing about the dequant-at-load craft this rung exercises.
@@ -38,7 +38,7 @@ inline void validate_cache(const KVCacheW4& c) {
     throw std::invalid_argument("cache: bad dims");
   if (c.gs < 8 || c.gs % 8 != 0)
     throw std::invalid_argument("cache: gs must be a multiple of 8");
-  if (c.G != (c.D + c.gs - 1) / c.gs)
+  if ((int64_t)c.G != ((int64_t)c.D + c.gs - 1) / c.gs)
     throw std::invalid_argument("cache: G inconsistent with D, gs");
   const size_t qw = (size_t)c.H * c.S * words(c.D);
   const size_t sw = (size_t)c.H * c.S * c.G;
@@ -56,7 +56,7 @@ inline void validate_cache(const KVCacheW4& c) {
 
 // Quantize both sides of a cache, head by head. k and v are H*S*D,
 // head-major, position-major. The per-head quantize() calls carry all of
-// the R1 contracts (NaN, scale range, dims) — they are not re-checked here.
+// the R1 contracts (NaN, scale range, dims). They are not re-checked here.
 inline KVCacheW4 quantize_cache(const std::vector<double>& k,
                                 const std::vector<double>& v, int H, int S,
                                 int D, int gs, bool symmetric) {
@@ -71,7 +71,7 @@ inline KVCacheW4 quantize_cache(const std::vector<double>& k,
   c.S = S;
   c.D = D;
   c.gs = gs;
-  c.G = (D + gs - 1) / gs;
+  c.G = (int)(((int64_t)D + gs - 1) / gs);
   c.symmetric = symmetric;
   const size_t qw = (size_t)H * S * words(D);
   const size_t sw = (size_t)H * S * c.G;

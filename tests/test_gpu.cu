@@ -13,12 +13,12 @@
 //      oracle, so they are within 2e-3 of each other).
 //      Configs with M > 16 exercise the gridDim.y m-tiling and its guards.
 
-//   5. mma_kernel (WMMA/tensor-core path): same gates as the fused kernel —
+//   5. mma_kernel (WMMA/tensor-core path): same gates as the fused kernel:
 //      bitwise dequant through w_out, oracle at 1e-3, cuBLAS cross-check at
 //      2e-3. Ragged-K and partial-tile configs exercise the shared-memory
 //      zero padding.
 //   6. MXFP4 kernels (dequant_mx, fused_kernel_mx, mma_kernel_mx): the same
-//      gate set against the MXFP4 host reference — bitwise dequant, oracle
+//      gate set against the MXFP4 host reference: bitwise dequant, oracle
 //      at 1e-3, cuBLAS at 2e-3, entry contracts including the 2^31 bound on
 //      the naive dequant launch.
 //   7. KV-cache decode attention (attention_w4): k_out/v_out hooks reproduce
@@ -32,6 +32,13 @@
 //      DISPATCH_MMA_MIN_M, MMA from there), and the w_out hook must stay
 //      bitwise through the dispatch; entry contracts throw on both sides
 //      of the threshold.
+//   9. Equal-payload KV: FP16 at S and W4 at 4S both execute through flash,
+//      with exact byte accounting, FP64 references, accuracy gates, and
+//      bitwise K/V hooks. The benchmark's timing mode is opt-in and blocked
+//      until MEAS-B admission.
+//  10. Paged power-of-two pages: automatic shift/mask and generic div/mod
+//      paths must match outputs and K/V hooks bitwise over shuffled/in-order
+//      tables, ragged shapes, fallback pages, and shared prefixes.
 
 #include <cstdio>
 #include <cstring>
@@ -46,6 +53,8 @@
 #include "w4/mma.cuh"
 #include "w4/mxfused.cuh"
 
+#include "kv_next_gates.cuh"
+
 struct Cfg {
   int M, N, K, gs;
 };
@@ -59,6 +68,20 @@ int main() {
       {33, 48, 104, 24},   // m-tiles with gs % 32 != 0
       {20, 32, 100, 8},    // m-tiles with ragged K
       {65, 96, 100, 16},   // M > 64: multi-m-tile MMA grid, ragged K
+      // The classes vLLM's exllama group walk gets wrong (group switch only
+      // on 32-row steps off each 128-row block: vllm-project/vllm#60921).
+      // Here every word's group is k0 / gs exactly, so these must pass.
+      {1, 128, 512, 16},   // gs=16 across four 128-row blocks
+      {4, 96, 192, 96},    // gs=96, K = 2*gs
+      {4, 96, 320, 160},   // gs=160, K = 2*gs
+      {4, 96, 384, 192},   // gs=192, K = 2*gs
+      {4, 96, 96, 48},     // gs=48, K = 2*gs (not a 32-step multiple)
+      {2, 200, 128, 32},   // N % 128 != 0 at 2 <= M <= 8 (vLLM Humming NaN)
+      {8, 197, 96, 16},    // odd N: partial warp in the SIMT fused kernel
+      {9, 64, 24, 8},      // M=9: the dispatch threshold; single-chunk MMA
+      {9, 64, 33, 8},      // ragged K (K % 8 == 1): one-element second chunk
+      {9, 64, 8, 8},       // one packed word per row
+      {4, 64, 40, 64},     // single group, K % 32 != 0, gs > K
   };
   int checks = 0, fails = 0;
   double worst_rel = 0.0;
@@ -253,8 +276,8 @@ int main() {
       }
 
       // Dispatcher: the w_out hook must stay bitwise through the dispatch,
-      // and the output must memcmp against the callee the crossover selects
-      // — SIMT below DISPATCH_MMA_MIN_M (c_simt), MMA from there (c_fused).
+      // and the output must memcmp against the callee the crossover selects:
+      // SIMT below DISPATCH_MMA_MIN_M (c_simt), MMA from there (c_fused).
       w4::gpu::gemm(dp, x_d, c_f, c.M, 0, w_d);
       w4::gpu::cuda_check(cudaDeviceSynchronize(), "dispatch w_out sync");
       w4::gpu::cuda_check(cudaMemcpy(w_gpu.data(), w_d,
@@ -297,7 +320,7 @@ int main() {
   }
 
   // MXFP4 (E2M1 + E8M0 block scale): the same gate set applied to the MX
-  // kernels — dequant_mx bitwise vs the host reference, fused/MMA dequant
+  // kernels: dequant_mx bitwise vs the host reference, fused/MMA dequant
   // bitwise through w_out, GEMM vs the FP64 oracle at 1e-3, vs cuBLAS at
   // 2e-3. The gs column of cfgs is unused here: the MX block is fixed at
   // 32, and K in {72, 100, 104, 40} exercises partial blocks and ragged
@@ -457,7 +480,7 @@ int main() {
                   c.K, rel_mx);
     }
 
-    // MX dispatcher: same gates as the W4 dispatch — hook bitwise, output
+    // MX dispatcher: same gates as the W4 dispatch: hook bitwise, output
     // memcmp against the callee the crossover selects.
     w4::gpu::gemm_mx(dp, x_d, c_f, c.M, 0, w_d);
     w4::gpu::cuda_check(cudaDeviceSynchronize(), "mx dispatch w_out sync");
@@ -510,6 +533,8 @@ int main() {
     const std::vector<KvCfg> kcfgs = {
         {1, 1, 64, 32},      {2, 7, 64, 8},      {4, 128, 128, 128},
         {2, 300, 96, 32},    {3, 65, 40, 8},     {1, 4096, 64, 64},
+        {2, 33, 44, 8},      // D % 8 != 0: ragged packed words
+        {2, 33, 44, 64},     // gs > D: single ragged group
     };
     for (const bool sym : {true, false}) {
       for (size_t i = 0; i < kcfgs.size(); ++i) {
@@ -934,6 +959,7 @@ int main() {
     const std::vector<KvCfg> kcfgs = {
         {1, 1, 64, 32},    {2, 7, 64, 8},   {4, 128, 128, 128},
         {2, 300, 96, 32},  {3, 65, 40, 8},  {1, 9000, 128, 64},
+        {2, 33, 44, 8},    // D % 8 != 0 (word walk is 4-wide, D % 4 == 0)
     };
     for (size_t i = 0; i < kcfgs.size(); ++i) {
       const KvCfg c = kcfgs[i];
@@ -1310,7 +1336,7 @@ int main() {
   }
 
   // Prefix sharing: one physical pool holds sequence B (S2 positions) and
-  // its own prefix A (S1 < S2) — A's block table is a prefix of B's. Both
+  // its own prefix A (S1 < S2): A's block table is a prefix of B's. Both
   // decode correctly out of the single shared pool, bitwise vs their
   // contiguous references.
   {
@@ -1451,7 +1477,7 @@ int main() {
                     relA);
       }
       // The share is structural: the pool holds B's ceil(S2/page) pages and
-      // A added none — its 200 positions are read out of B's prefix pages.
+      // A added none: its 200 positions are read out of B's prefix pages.
 
       cudaFree(qk_d);
       cudaFree(qv_d);
@@ -1465,6 +1491,10 @@ int main() {
       cudaFree(btA_d);
     }
   }
+
+  const auto next = w4::test::run_kv_next_gates();
+  checks += next.checks;
+  fails += next.fails;
 
   cublasDestroy(cb);
 
@@ -1509,6 +1539,18 @@ int main() {
     auto big = good; big.N = 1 << 21; big.K = 8192; big.G = 1024;
     expect(throws_invalid([&] { w4::gpu::dequant(big, out); }),
            "total >= 2^31");
+    // K past the 32-bit index headroom bound (W4_MAX_K): the ceil-adds in
+    // words()/nchunks and the k0 = 8*w walks would wrap. Before the bound,
+    // a crafted G matching the wrapped arithmetic passed validation and the
+    // launcher threw runtime_error off a wrapped grid (or faulted in the
+    // MMA kernel); every entry now rejects it pre-launch.
+    auto huge_k = good; huge_k.K = INT32_MAX; huge_k.G = 1;
+    expect(throws_invalid([&] { w4::gpu::dequant(huge_k, out); }),
+           "dequant K bound");
+    expect(throws_invalid([&] { w4::gpu::gemm_fused(huge_k, out, out, 2); }),
+           "fused K bound");
+    expect(throws_invalid([&] { w4::gpu::gemm_mma(huge_k, out, out, 2); }),
+           "mma K bound");
     cublasHandle_t h = w4::gpu::make_cublas();
     expect(throws_invalid(
                [&] { w4::gpu::gemm_fp16(h, out, out, out, 0, 2, 2); }),
@@ -1548,9 +1590,18 @@ int main() {
     }
     // gridDim.y caps at 65535: with mtile 4 the launcher must reject
     // M > 262140 before any allocation or launch. Only the throw side is
-    // testable here — a passing M would launch against the dummy pointers.
+    // testable here: a passing M would launch against the dummy pointers.
     expect(throws_invalid([&] { w4::gpu::gemm_fused(good, out, out, 262141); }),
            "fused M past grid.y bound");
+    // The x pre-pass launches ceil(M*K/256) on gridDim.x: M at the grid.y
+    // bound times K = 2^22 overflows it (grid.x = 4.3e9). Before the guard
+    // this threw runtime_error from the 4.4 TB scratch allocation.
+    {
+      auto wide_k = good; wide_k.K = 1 << 22; wide_k.G = 1 << 19;
+      expect(throws_invalid(
+                 [&] { w4::gpu::gemm_fused(wide_k, out, out, 262140); }),
+             "fused x pre-pass grid bound");
+    }
     // MMA entry contracts: same structural rules (padding covers shapes).
     expect(throws_invalid([&] { w4::gpu::gemm_mma(bad_gs0, out, out, 2); }),
            "mma gs=0");
@@ -1604,6 +1655,15 @@ int main() {
            "mx dequant w null");
     expect(throws_invalid([&] { w4::gpu::dequant_mx(big_mx, out); }),
            "mx dequant total >= 2^31");
+    {
+      auto big_mxk = good_mx; big_mxk.K = INT32_MAX;
+      expect(throws_invalid([&] { w4::gpu::dequant_mx(big_mxk, out); }),
+             "mx dequant K bound");
+      expect(throws_invalid([&] { w4::gpu::gemm_fused_mx(big_mxk, out, out, 2); }),
+             "mx fused K bound");
+      expect(throws_invalid([&] { w4::gpu::gemm_mma_mx(big_mxk, out, out, 2); }),
+             "mx mma K bound");
+    }
     expect(throws_invalid([&] { w4::gpu::gemm_fused_mx(bad_mxb, out, out, 2); }),
            "mx fused B wrong");
     expect(throws_invalid([&] { w4::gpu::gemm_fused_mx(good_mx, nullptr, out, 2); }),
@@ -1622,6 +1682,12 @@ int main() {
     expect(throws_invalid(
                [&] { w4::gpu::gemm_fused_mx(good_mx, out, out, 262141); }),
            "mx fused M past grid.y bound");
+    {
+      auto wide_mxk = good_mx; wide_mxk.K = 1 << 22; wide_mxk.B = 1 << 17;
+      expect(throws_invalid(
+                 [&] { w4::gpu::gemm_fused_mx(wide_mxk, out, out, 262140); }),
+             "mx fused x pre-pass grid bound");
+    }
     expect(throws_invalid(
                [&] { w4::gpu::gemm_mma_mx(good_mx, out, out, 4194241); }),
            "mx mma M past grid.y bound");
@@ -1701,8 +1767,8 @@ int main() {
                [&] { w4::gpu::attention_fp16(out, out, out, out, 1, 4, 513); }),
            "kv fp16 D bound");
     // Flash entry contracts: dims, the D shared bound, gs/G, nulls, and the
-    // tile-grid S bound (65535 * 256). S > 4096 alone must NOT throw here —
-    // that is the point of the flash path — so only the tile bound is
+    // tile-grid S bound (65535 * 256). S > 4096 alone must NOT throw here:
+    // that is the point of the flash path. Only the tile bound is
     // tested for rejection.
     expect(throws_invalid([&] { w4::gpu::attention_w4_flash(kv_s0, out, out); }),
            "kv flash S=0");

@@ -2,15 +2,15 @@
 
 // MXFP4 GPU kernels (R4): naive dequant for the two-pass baseline, fused
 // dequant+GEMM, and fused dequant+WMMA GEMM. The dequant step is
-// dequant_one_mx (LUT + exponent shift, no zero-point); everything else —
-// thread mapping, x staging, dispatch, store guards — follows the W4
-// skeletons in fused.cuh / mma.cuh, which stay untouched.
+// dequant_one_mx (LUT + exponent shift, no zero-point); everything else
+// follows the W4 skeletons in fused.cuh / mma.cuh, which stay untouched:
+// thread mapping, x staging, dispatch, store guards.
 //
 // Scale layout: one E8M0 byte per (row, 32-element block). Words hold 8
 // nibbles along K and 32 % 8 == 0, so a packed word never straddles a block
 // boundary and the scale index of word w is w / 4.
 //
-// w_out (test hook): same contract as the W4 kernels — when non-null the
+// w_out (test hook): same contract as the W4 kernels: when non-null the
 // fused/MMA kernels also store each dequantized weight, reproducing
 // dequant_all_mx bitwise; racy-but-byte-identical across repeated m-tiles.
 
@@ -31,6 +31,7 @@ struct DevicePackedWm {
 
 inline void validate_mx(const DevicePackedWm& p) {
   if (p.N < 1 || p.K < 1) throw std::invalid_argument("mx: bad dims");
+  if (p.K > W4_MAX_K) throw std::invalid_argument("mx: K out of range");
   if (p.B != mx::blocks(p.K))
     throw std::invalid_argument("mx: B inconsistent with K");
   if (!p.q || !p.scales) throw std::invalid_argument("mx: null pointer");
@@ -173,9 +174,11 @@ inline void gemm_fused_mx(const DevicePackedWm& p, const __half* x, __half* c,
   const int rpw = M <= 4 ? 1 : 4;
   // Same launch bounds as gemm_fused: gridDim.y caps at 65535 (the
   // m-tiling bounds M); on gridDim.x only the ceil-rounding add can
-  // overflow, N being an int.
+  // overflow, N being an int. The x pre-pass bounds the M*K product.
   if (M > 65535 * mtile || p.N > INT32_MAX - 8 * rpw)
     throw std::invalid_argument("mx fused: launch grid out of range");
+  if ((int64_t)M * p.K > (int64_t)INT32_MAX * 256)
+    throw std::invalid_argument("mx fused: x pre-pass grid out of range");
 
   float* xf = x_scratch((size_t)M * p.K);
   x_to_f32_kernel<<<(unsigned)(((size_t)M * p.K + 255) / 256), 256, 0,

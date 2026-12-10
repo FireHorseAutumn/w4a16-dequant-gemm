@@ -2,7 +2,7 @@
 
 // FP8 (E4M3) KV cache, host side (R6): the deployed-incumbent format on
 // the R5 cache structure. One E4M3 byte per element, one FP16 scale per
-// (position, group) — the group machinery is the W4 one, so the gates and
+// (position, group). The group machinery is the W4 one, so the gates and
 // the layout disciplines carry over. E4M3 is signed: no zero-points, no
 // asymmetry mode. Production FP8 KV is often per-tensor scale; per-group
 // is the finer-grained variant, so accuracy figures here flatter FP8
@@ -13,7 +13,7 @@
 //   e == 0:  v = m * 2^-9            (subnormal)
 //   else:    v = (8 + m) * 2^(e-10)  (1 + m/8) * 2^(e-7)
 // NaN encodings (e=15, m=7) are never emitted by the quantizer
-// (SATFINITE caps at ±448 = 0x7E) and decode as 480 if they appear —
+// (SATFINITE caps at ±448 = 0x7E) and decode as 480 if they appear:
 // caches are validated artifacts, so this is documented, not handled.
 //
 // Quantizer rule: group scale s = amax / 448 (no saturation, same ethos
@@ -57,7 +57,7 @@ inline void validate_cache_f8(const KVCacheF8& c) {
     throw std::invalid_argument("cache f8: bad dims");
   if (c.gs < 8 || c.gs % 8 != 0)
     throw std::invalid_argument("cache f8: gs must be a multiple of 8");
-  if (c.G != (c.D + c.gs - 1) / c.gs)
+  if ((int64_t)c.G != ((int64_t)c.D + c.gs - 1) / c.gs)
     throw std::invalid_argument("cache f8: G inconsistent with D, gs");
   const size_t qb = (size_t)c.H * c.S * c.D;
   const size_t sw = (size_t)c.H * c.S * c.G;
@@ -87,7 +87,7 @@ inline KVCacheF8 quantize_cache_f8(const std::vector<double>& k,
   c.S = S;
   c.D = D;
   c.gs = gs;
-  c.G = (D + gs - 1) / gs;
+  c.G = (int)(((int64_t)D + gs - 1) / gs);
   c.q_k.assign((size_t)H * S * D, 0);
   c.q_v.assign((size_t)H * S * D, 0);
   c.s_k.assign((size_t)H * S * c.G, __float2half_rn(0.0f));

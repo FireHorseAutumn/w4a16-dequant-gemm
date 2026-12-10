@@ -390,9 +390,9 @@ shuffled placement costs nothing against in-order. The paged tax is not
 per-page table lookups and not placement; it is per-position address
 arithmetic - the runtime `pos / page` and `pos % page` on every position
 of both walks, which a power-of-two page size cannot remove because
-`page` is a runtime value. The renamed lever: a power-of-two fast path
-(shift/mask for power-of-two pages) or page-aligned tiling - a kernel
-change, recorded not done.)
+`page` is a runtime value. The power-of-two shift/mask implementation
+landed on 2026-12-09 and is recorded below. Its timing comparison remains
+blocked by controlled benchmark admission.)
 
 ## R2 contents (2026-10-31)
 
@@ -402,7 +402,7 @@ change, recorded not done.)
   into R*MTILE FP32 accumulators; shuffle reduction per row at the end. x
   is converted to FP32 once per call (per-FMA `__half2float` re-conversion
   measured as the binding constraint without it). MTILE/R dispatch:
-  M <= 4 -> (pow2(M), 1); M > 4 -> (4, 4) - 128 regs, no spills, 2
+  M <= 4 -> (pow2-ceil(M), 1); M > 4 -> (4, 4) - 128 regs, no spills, 2
   blocks/SM. MTILE 16/32/64 were measured and rejected (94 regs halves
   occupancy; 148 regs drops to 1 block/SM; 255 spills). The same
   `dequant_one` call is the whole dequant path, so the bitwise gate below
@@ -467,19 +467,99 @@ dequant, read W in the GEMM) that a fused kernel eliminates entirely.
 
 ## Stretch
 
-- Emulated formats beyond the two landed (MXFP4 GEMM, E4M3 KV); the
-  chunk-staged V pass named in the R5 numbers; the paged power-of-two
-  fast path (the sweep showed the tax is per-position div/mod, not page
-  size); the equal-bytes experiment the flash path now reaches - W4 at
-  4x the context length for the FP16 cache's bytes, at the same latency
-  class.
+- Emulated formats beyond the two landed (MXFP4 GEMM, E4M3 KV).
+- The chunk-staged V pass named in the R5 numbers.
+- Page-aligned tiling.
+- Equal-payload and paged fast-path timing after full controlled benchmark
+  admission. Both implementations have correctness gates; neither performance
+  hypothesis is validated.
 
 ## Ceiling honesty
 
 Matching Marlin-class SOTA is months of work and not the point. The portfolio
 piece is: bottleneck identified, pipeline fused, measured honestly. Bench-size
-correctness is covered by the bitwise dequant gate only; the FP64 oracle is
-gated at small sizes, so no precision claim is made at benchmark scale.
+correctness for the original GEMM and attention tables is covered by the
+bitwise dequant gate only; the FP64 oracle is gated at small sizes, so those
+tables make no precision claim at benchmark scale. The equal-payload
+experiment separately evaluates explicit FP64 references at its four large
+shapes.
+
+## Correctness audit and hardening
+
+The 2026-11-08 audit added three entry-contract fixes and independent gate
+coverage:
+
+- K is bounded before any 32-bit ceil-add or kernel index can wrap. Group-count
+  arithmetic is widened across host and device paths.
+- The fused x pre-pass rejects an M*K product whose ceil(M*K/256) launch would
+  exceed gridDim.x.
+- The MXFP4 quantizer takes its E8M0 floor before log2 when subnormal input
+  would underflow amax/6 to zero.
+- Added cases cover group walks and partial-N shapes from the vLLM failure
+  classes, ragged single-chunk MMA, the M=9 dispatch boundary, and attention
+  with D not divisible by 8.
+
+The audit suite passed CTest 2/2 with 930 device and 212928 host checks. Full
+compute-sanitizer memcheck and racecheck runs reported no errors or hazards.
+The next-task gates below bring the standard suite to 1012 device and 212928
+host checks.
+
+## Equal-payload KV experiment
+
+Contents: `include/w4/kvequalbytes.cuh`, `benchmarks/bench_equal_bytes.cu`,
+and the equal-bytes portion of `tests/kv_next_gates.cuh`.
+
+- The real split-S FP16 kernel runs at S and the real split-S W4 kernel runs
+  at 4S. Fixed large shapes are H in {8, 32}, S in {2048, 8192}, D=128,
+  gs=128, symmetric W4. Seeds start at 0xE4B17E5 and advance by 7919 per case.
+- Nominal K/V payload is 4*H*S*D bytes on both sides. W4 scales, zero points,
+  packed-row padding, split-S partials, and correctness hooks are accounted
+  separately. Payload equality is not total-cache equality.
+- Correctness requires FP16 and W4 to match their FP64 references at rel L2
+  <= 1e-3, bitwise W4 K/V hooks, W4 output against its unquantized FP16 4S
+  reference <= 2e-1, and cache quantization error <= 2e-1. Timing is refused
+  if any gate fails.
+- All four large configurations passed correctness-only execution. Worst FP16
+  reference error was 2.119144e-4, worst W4 dequantized-reference error was
+  2.162331e-4, worst W4 output error against its unquantized 4S reference was
+  1.833793e-1, and worst cache quantization error was 1.172917e-1.
+- At H=32/S=8192/W4 S=32768, nominal payload and W4 packed codes are each
+  134217728 bytes. W4 scales add 4194304 bytes, making W4 cache storage
+  138412032 bytes against FP16's 134217728. Split-S partials are 2129920
+  versus 532480 bytes.
+- Three small real-path cases cover asymmetric zero points, a flash-tile
+  crossing, and ragged D=44. At D=44 the nominal payloads are both 2992
+  bytes, but W4 packed codes occupy 3264 bytes before 544 scale bytes.
+
+The predeclared latency rule requires full controlled benchmark admission,
+two warmups per path, nine interleaved pairs, and median W4(4S) <= 1.10 *
+median FP16(S) at every shape independently. No equal-payload timing was run.
+
+## Paged power-of-two fast path
+
+One shared device body preserves the score and V walks. The generic wrapper
+retains runtime div/mod. The power-of-two wrapper uses shift/mask addressing
+in both walks. Public `attention_w4_flash_paged` selects it only for
+power-of-two pages; `attention_w4_flash_paged_generic` always launches the
+original path for fallback and reference checks.
+
+Ten real-path cases cover pages {1, 2, 4, 16, 32, 64, 256} plus fallback
+pages {24, 48}, shuffled and in-order tables, both sign modes, ragged shapes,
+and S=5000. Outputs and K/V hooks are bitwise equal between generic and
+automatic paths. Automatic hooks also match the host dequant reference
+bitwise. Eight shared-prefix views pass at rel L2 <= 1e-3 against FP64, with
+worst error 2.181e-4.
+
+Validation precedes shift setup. Page 1 uses shift 0, physical-page shifting
+is unsigned, and the existing pool-row bound keeps valid results below 2^31.
+Focused invalid-input checks cover zero and negative pages, null arguments,
+pool rows at 2^31, and extreme signed geometry.
+
+Focused `test_kv_next` passes 82 checks. Focused compute-sanitizer memcheck
+reports no errors, and racecheck reports no hazards. No page-aligned tiling
+was introduced and no pinned JSON changed. Fast-path timing remains blocked
+by controlled benchmark admission, so the old generic paged timing record is
+not a fast-path result.
 
 ## Future directions / restart
 

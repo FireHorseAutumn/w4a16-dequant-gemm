@@ -16,7 +16,7 @@ Speedups against two-pass dequantization plus cuBLAS on an RTX 5060 Laptop:
 |--:|---|--:|--:|
 | 1 | SIMT | 7.33x | 8.25x |
 | 8 | SIMT | 2.29x | 2.87x |
-| 16 | SIMT | 1.37x | 1.64x |
+| 16 | WMMA | 1.35x | 1.90x |
 | 64 | WMMA | 1.40x | 1.79x |
 
 The SIMT kernel loses at `M=64`, running at `0.44x` to `0.45x` of the two-pass baseline's speed. WMMA removes that loss. These are same-session ratios on one GPU, not portable performance guarantees. The [complete tables](docs/RUNGS.md) include the losing cells, alternative staging designs, and raw-data links.
@@ -31,9 +31,15 @@ Compression does not automatically mean faster decode:
 - FP8 key-value storage ran at `0.19x` to `0.41x` of FP16 speed. It was more accurate on the recorded test: relative L2 error `2.57e-2`, compared with `1.17e-1` for W4.
 - Paged W4 ran at `0.51x` to `0.66x` of contiguous W4 speed with 16-element pages. The measured cost is per-position address arithmetic.
 
+## New correctness experiments
+
+The equal-payload comparison runs FP16 attention at `S` positions against W4 at `4*S`, where both nominal K/V payloads contain the same bytes. Scales, packed-row padding, split-S partials, and test hooks are accounted separately. All four large shapes passed their FP64-reference and bitwise-hook gates. Worst relative errors were `2.119144e-4` for FP16 against its reference and `2.162331e-4` for W4 against its dequantized-cache reference. This is a correctness and accounting result, not a latency result.
+
+Paged W4 now has a power-of-two path that replaces runtime page division and remainder with shift and mask operations. Ten cases covering power-of-two and fallback pages match the generic path bitwise, including outputs and K/V hooks. Eight shared-prefix views also pass. No fast-path timing has been admitted, so no speedup is claimed.
+
 ## Validation and scope
 
-CTest contains two test targets. Checks include FP64 small-size references, bitwise dequantization hooks, malformed-input rejection, and compute-sanitizer memcheck and racecheck runs. The FP64 oracle does not cover benchmark-scale matrices, so those runs do not support a benchmark-scale precision claim.
+CTest contains two test targets. Checks include FP64 references, bitwise dequantization hooks, malformed-input rejection, and compute-sanitizer memcheck and racecheck runs. The original GEMM and attention benchmark tables do not support a benchmark-scale precision claim. The equal-payload experiment separately evaluates explicit FP64 references at its four large shapes.
 
 ## Build and test
 
@@ -52,7 +58,10 @@ Benchmark entry points:
 ./build/bench_fused
 ./build/bench_mx
 ./build/bench_attention
+./build/bench_equal_bytes
 ```
+
+`bench_equal_bytes` runs correctness only by default. Its timing mode requires explicit controlled-benchmark admission and has not been used for a published result.
 
 Raw repetitions, clocks, driver, toolchain, and correctness metadata are under `data/`. Kernel interfaces are in `include/w4/`; test and benchmark drivers are in `tests/` and `benchmarks/`.
 

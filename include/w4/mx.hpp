@@ -2,8 +2,8 @@
 
 // MXFP4 (OCP microscaling) packed format, host quantizer, and reference
 // dequant. This is NOT the W4 affine scheme: elements are E2M1 minifloats
-// (1 sign, 2 exponent, 1 mantissa — a 16-entry value table, no zero-point)
-// and the shared scale is E8M0 (8 exponent bits, no mantissa — a pure power
+// (1 sign, 2 exponent, 1 mantissa: a 16-entry value table, no zero-point)
+// and the shared scale is E8M0 (8 exponent bits, no mantissa: a pure power
 // of two) per block of 32 elements. Dequant is a table lookup times an
 // exponent shift, so the product is exact in float and the only rounding is
 // the final round-to-nearest half conversion.
@@ -15,7 +15,7 @@
 //   dequant: w = 2^(e-127) * e2m1[q]
 //
 // Quantizer rule: e = ceil(log2(amax / 6)), clamped to [-127, 127], so
-// amax / scale <= 6 by construction — no element ever saturates to the
+// amax / scale <= 6 by construction: no element ever saturates to the
 // endstop code. The floor variant (full range use, saturating the block
 // max) is the noted alternative; we take the no-saturation side.
 // amax == 0 quantizes to scale 2^0 with all-zero codes. A block whose amax
@@ -62,7 +62,9 @@ W4_HD inline __half dequant_one_mx(uint8_t se, int q) {
   return __float2half_rn(s * v);
 }
 
-W4_HD inline int blocks(int K) { return (K + MX_BLOCK - 1) / MX_BLOCK; }
+W4_HD inline int blocks(int K) {
+  return (int)(((int64_t)K + MX_BLOCK - 1) / MX_BLOCK);
+}
 
 inline int get_q(const PackedWm& p, int n, int k) {
   return (int)((p.q[(size_t)n * words(p.K) + k / 8] >> (4 * (k % 8))) & 0xF);
@@ -70,6 +72,7 @@ inline int get_q(const PackedWm& p, int n, int k) {
 
 inline PackedWm quantize_mx(const std::vector<double>& w, int N, int K) {
   if (N < 1 || K < 1) throw std::invalid_argument("quantize_mx: bad dims");
+  if (K > W4_MAX_K) throw std::invalid_argument("quantize_mx: K out of range");
   if (w.size() != (size_t)N * (size_t)K)
     throw std::invalid_argument("quantize_mx: size");
   for (const double v : w)
@@ -90,14 +93,20 @@ inline PackedWm quantize_mx(const std::vector<double>& w, int N, int K) {
         amax = std::max(amax, std::fabs(w[(size_t)n * K + k]));
       int e = 0;
       if (amax > 0.0) {
-        e = (int)std::ceil(std::log2(amax / 6.0));
-        // log2 at an exact power of two can land one low; the loop is the
-        // cheap insurance that the no-saturation invariant really holds.
-        while (amax > 6.0 * std::ldexp(1.0, e)) ++e;
-        if (e > 127)
-          throw std::invalid_argument(
-              "quantize_mx: block scale outside E8M0 range");
-        if (e < -127) e = -127;
+        // Subnormal-double input underflows amax/6 to zero, and log2(0) =
+        // -inf must not reach the int cast. Anything at or below the clamp
+        // threshold takes the E8M0 floor directly.
+        if (amax <= 6.0 * std::ldexp(1.0, -127)) {
+          e = -127;
+        } else {
+          e = (int)std::ceil(std::log2(amax / 6.0));
+          // log2 at an exact power of two can land one low; the loop is the
+          // cheap insurance that the no-saturation invariant really holds.
+          while (amax > 6.0 * std::ldexp(1.0, e)) ++e;
+          if (e > 127)
+            throw std::invalid_argument(
+                "quantize_mx: block scale outside E8M0 range");
+        }
       }
       const double s = std::ldexp(1.0, e);
       p.scales[(size_t)n * p.B + b] = (uint8_t)(e + 127);
@@ -120,6 +129,8 @@ inline PackedWm quantize_mx(const std::vector<double>& w, int N, int K) {
 
 inline void validate_packed_mx(const PackedWm& p) {
   if (p.N < 1 || p.K < 1) throw std::invalid_argument("packed mx: bad dims");
+  if (p.K > W4_MAX_K)
+    throw std::invalid_argument("packed mx: K out of range");
   if (p.B != blocks(p.K))
     throw std::invalid_argument("packed mx: B inconsistent with K");
   if (p.q.size() != (size_t)p.N * (size_t)words(p.K))

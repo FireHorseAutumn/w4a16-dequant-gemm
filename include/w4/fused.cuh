@@ -21,14 +21,14 @@
 // stride 8 k's apart, and a lane stride of 8 floats is 4-way
 // bank-conflicted under any padding.
 //
-// Dispatch (measured): M <= 4 -> MTILE = pow2(M), R = 1; M > 4 ->
+// Dispatch (measured): M <= 4 -> MTILE = pow2-ceil(M), R = 1; M > 4 ->
 // MTILE = 4, R = 4. MTILE 8+/R 1 loses on x traffic; MTILE 16 (94 regs)
 // halves occupancy; MTILE 32 (148 regs) and 64 (255, spills) lose the W
 // savings to occupancy and local memory.
 //
 // w_out (test hook): when non-null the kernel also stores each dequantized
 // weight, reproducing dequant_all bitwise. With multiple m-tiles the same
-// values are written to the same locations more than once — racy but
+// values are written to the same locations more than once... racy but
 // byte-identical, so the memcmp gate stays valid.
 
 #include <cuda_fp16.h>
@@ -39,7 +39,7 @@ namespace w4::gpu {
 
 // x is converted to FP32 once per call: the SIMT inner loop would otherwise
 // run __half2float on x per FMA, re-converting the same activations for
-// every row of W (N * M * K converts at M=64 — measured 2 TFLOPS, the
+// every row of W (N * M * K converts at M=64: measured 2 TFLOPS, the
 // converts bound it). The FP32 scratch is M*K*4 bytes, trivial at decode
 // shapes.
 __global__ void x_to_f32_kernel(const __half* __restrict__ x,
@@ -173,9 +173,10 @@ inline void gemm_fused(const DevicePackedW& p, const __half* x, __half* c,
                        int M, cudaStream_t stream = 0,
                        __half* w_out = nullptr) {
   if (p.N < 1 || p.K < 1) throw std::invalid_argument("fused: bad dims");
+  if (p.K > W4_MAX_K) throw std::invalid_argument("fused: K out of range");
   if (p.gs < 8 || p.gs % 8 != 0)
     throw std::invalid_argument("fused: gs must be a multiple of 8");
-  if (p.G != (p.K + p.gs - 1) / p.gs)
+  if ((int64_t)p.G != ((int64_t)p.K + p.gs - 1) / p.gs)
     throw std::invalid_argument("fused: G inconsistent with K, gs");
   if (!p.q || !p.scales || !x || !c)
     throw std::invalid_argument("fused: null pointer");
@@ -189,9 +190,12 @@ inline void gemm_fused(const DevicePackedW& p, const __half* x, __half* c,
   // gridDim.y caps at 65535, so the m-tiling bounds M; gridDim.x is 2^31-1
   // and N is an int, so only the ceil-rounding add could overflow there.
   // In-kernel address math is size_t throughout, so the 2^31 launch bound
-  // of the dequant kernel does not apply here.
+  // of the dequant kernel does not apply here. The x pre-pass launches
+  // ceil(M*K/256) blocks on gridDim.x, which bounds the product.
   if (M > 65535 * mtile || p.N > INT32_MAX - 8 * rpw)
     throw std::invalid_argument("fused: launch grid out of range");
+  if ((int64_t)M * p.K > (int64_t)INT32_MAX * 256)
+    throw std::invalid_argument("fused: x pre-pass grid out of range");
 
   float* xf = x_scratch((size_t)M * p.K);
   x_to_f32_kernel<<<(unsigned)(((size_t)M * p.K + 255) / 256), 256, 0,
