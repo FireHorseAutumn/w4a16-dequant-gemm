@@ -1,50 +1,47 @@
-# W4A16 Fused Dequant GEMM
+# W4A16 fused dequantization GEMM
 
-Packed 4-bit weights dequantized inside the GEMM and attention kernels. FP16 or BF16 weights never make a round trip through DRAM. The repository covers W4A16 and MXFP4 GEMM, quantized KV-cache decode attention, and the measurement harnesses behind them.
+Large-language-model decode multiplies small batches of activations by very large weight matrices. Four-bit weights reduce the bytes that must move, but a two-pass implementation first expands those weights into a 16-bit temporary and then calls a general matrix-multiplication library.
 
-This is a validated research artifact, not a production integration. GEMM comparisons use a two-pass baseline: dequantization followed by cuBLAS. They are not Marlin-class SOTA results.
+The CUDA kernels here unpack weights inside the matrix multiplication instead. W4A16 means 4-bit weights and 16-bit activations. The temporary 16-bit weight matrix never makes a round trip through DRAM. The repository also includes MXFP4 matrix multiplication and quantized attention with compressed key-value caches.
 
-## What is implemented
+This is a validated kernel study, not a production inference integration. GEMM performance is compared with two-pass dequantization followed by cuBLAS, not with Marlin or another state-of-the-art quantized kernel.
 
-- SIMT and WMMA dequant-GEMM kernels for W4A16 and MXFP4, with FP16 activations and FP32 accumulation.
-- A dispatcher that selects SIMT below M=9 and WMMA from M=9 onward, based on the pinned crossover.
-- Single-block and split-S decode attention, FP8 E4M3 KV cache, and paged W4 with prefix sharing.
-- Bitwise dequant hooks, FP64 reference implementations, malformed-input rejection, and raw benchmark data with machine metadata.
+## GEMM measurements
 
-Validation includes CTest 2/2, FP64 oracles, bitwise dequant hooks, malformed-input rejection, and clean compute-sanitizer memcheck and racecheck runs.
+The custom kernels use FP16 activations and FP32 accumulation. A dispatcher chooses the scalar SIMT path below `M=9` and the tensor-core WMMA path from `M=9` onward, based on the measured crossover.
 
-## GEMM result
+Speedups against two-pass dequantization plus cuBLAS on an RTX 5060 Laptop:
 
-RTX 5060 Laptop, performance governor, same-session triad 320.6 GB/s. Ratios are against the two-pass baseline measured in the same session. The best path is shown for each M.
-
-| M | Path | N=4096 | N=14336 |
+| Activation rows `M` | Selected path | `N=4096` | `N=14336` |
 |--:|---|--:|--:|
 | 1 | SIMT | 7.33x | 8.25x |
 | 8 | SIMT | 2.29x | 2.87x |
 | 16 | SIMT | 1.37x | 1.64x |
 | 64 | WMMA | 1.40x | 1.79x |
 
-SIMT loses at M=64. WMMA removes that loss. Three staging designs then landed within a few percent of each other: single buffering, register prefetch, and cp.async. The remaining MMA bottleneck is the instruction stream. No further staging optimization is chartered.
+The SIMT kernel loses at `M=64`, running at `0.44x` to `0.45x` of the two-pass baseline's speed. WMMA removes that loss. These are same-session ratios on one GPU, not portable performance guarantees. The [complete tables](docs/RUNGS.md) include the losing cells, alternative staging designs, and raw-data links.
 
-## Attention result
+## Attention and cache tradeoffs
 
-Split-S flash removes the old S=4096 single-block limit and beats the single-block FP16 path everywhere, up to 10.4x at H=8. It runs near triad at large S.
+Splitting long attention sequences across thread blocks removes the old single-block `S=4096` limit. The split path beat the single-block FP16 implementation at every tested shared shape, by up to **10.4x at 8 attention heads**.
 
-The quantized-cache result is narrower:
+Compression does not automatically mean faster decode:
 
-- W4 uses one quarter of FP16's cache bytes but only ties FP16 from the L2 spill upward. The win is **4x cache residency**, not wall time.
-- FP8 KV loses on wall time at 0.19-0.41x of FP16. Its measured advantage is accuracy: relative L2 error 2.57e-2 versus W4's 1.17e-1.
-- Paged W4 costs 0.51-0.66x of contiguous W4 at page=16. The page-size sweep is flat. The measured tax is per-position address arithmetic.
+- Four-bit W4 uses one quarter of FP16's cache bytes. It ties FP16 on wall time once the cache spills from L2, so the demonstrated win is **4x cache residency**, not speed.
+- FP8 key-value storage ran at `0.19x` to `0.41x` of FP16 speed. It was more accurate on the recorded test: relative L2 error `2.57e-2`, compared with `1.17e-1` for W4.
+- Paged W4 ran at `0.51x` to `0.66x` of contiguous W4 speed with 16-element pages. The measured cost is per-position address arithmetic.
 
-These are the useful results: what wins, what loses, and which resource each format actually saves.
+## Validation and scope
+
+CTest contains two test targets. Checks include FP64 small-size references, bitwise dequantization hooks, malformed-input rejection, and compute-sanitizer memcheck and racecheck runs. The FP64 oracle does not cover benchmark-scale matrices, so those runs do not support a benchmark-scale precision claim.
 
 ## Build and test
 
 Requires CMake, a CUDA toolchain, and a compatible NVIDIA GPU.
 
 ```bash
-cmake -B build
-cmake --build build -j
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
@@ -57,19 +54,6 @@ Benchmark entry points:
 ./build/bench_attention
 ```
 
-Raw repetitions, clocks, driver, toolchain, and correctness metadata are written under `data/`.
+Raw repetitions, clocks, driver, toolchain, and correctness metadata are under `data/`. Kernel interfaces are in `include/w4/`; test and benchmark drivers are in `tests/` and `benchmarks/`.
 
-## Repository guide
-
-- `include/w4/`: packed formats, GEMM, dispatcher, KV cache, and attention kernels.
-- `tests/`: oracle and device gates.
-- `benchmarks/`: timing and error-analysis drivers.
-- `data/`: raw results and machine metadata.
-- `docs/RUNGS.md`: the complete R1-R8 engineering record, including every measured table and rejection.
-- `ERROR_ANALYSIS.md`: quantization error, group-size sensitivity, and fixed-seed reproduction.
-
-## Limits and restart
-
-Bench-size correctness is covered by the bitwise dequant gate. The FP64 oracle is gated at small sizes, so no precision claim is made at benchmark scale. No production integration, cross-device performance rule, or Marlin-class comparison exists here.
-
-No new rung is active. If a later inference study needs these harnesses, first rerun CTest and the relevant recorded baseline. Reuse the oracles, measured rejections, and error analysis for that study rather than starting another attention variant.
+See [docs/RUNGS.md](docs/RUNGS.md) for the full engineering record and [ERROR_ANALYSIS.md](ERROR_ANALYSIS.md) for quantization error and group-size sensitivity.
