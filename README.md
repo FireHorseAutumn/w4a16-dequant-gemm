@@ -15,9 +15,12 @@ reference class is Marlin / AWQ / TensorRT-LLM.
 - Equal-payload FP16 at S versus W4 at 4S is implemented through both real
   flash paths, with exact cache and scratch accounting, FP64 references, and
   bitwise dequant hooks.
-- CTest 2/2: 957 device + 212928 host checks, zero warnings. The focused
-  `test_kv_next` runner contributes 27 of the device checks.
-- The equal-payload timing comparison awaits controlled benchmark conditions.
+- Paged power-of-two pages use shift/mask addressing. The original generic
+  path remains for other page sizes and as a bitwise reference.
+- CTest 2/2: 1012 device + 212928 host checks, zero warnings. The focused
+  `test_kv_next` runner contributes 82 of the device checks.
+  compute-sanitizer memcheck and racecheck are clean on the new paths.
+- Both new timing comparisons await controlled benchmark conditions.
   Existing pinned benchmark JSONs are unchanged.
 - The group-walk classes vLLM's exllama kernels get wrong
   (vllm-project/vllm#60921) are gated here and pass.
@@ -50,8 +53,11 @@ up. The KV win is a 4x smaller cache, not wall time.
   levers are chartered.
 - FP8 KV loses on wall time at every size (0.19–0.41x). Its footing is
   accuracy: rel L2 2.57e-2 vs W4's 1.17e-1.
-- Paged W4 costs 0.51–0.66x of contiguous at page=16; the tax is
-  per-position div/mod, not page size, not placement.
+- The generic paged W4 path cost 0.51–0.66x of contiguous at page=16;
+  that measured tax was per-position div/mod, not page size or placement.
+  Power-of-two pages now use shift/mask addressing and other pages retain
+  that generic fallback. No fast-path latency ratio is claimed because
+  controlled timing has not run.
 
 ## Build and test
 
@@ -81,7 +87,8 @@ Focused KV gates: `build/test_kv_next`. These same gates also run inside
   W4 kernels and the M=9 dispatcher.
 - `include/w4/mx.hpp`, `mxfused.cuh`: MXFP4 format and kernels.
 - `include/w4/kvcache.hpp`, `kvattention.cuh`, `kvflash.cuh`,
-  `kvfp8.hpp`, `kvpaged.hpp`: KV-cache decode attention.
+  `kvfp8.hpp`, `kvpaged.hpp`: KV-cache decode attention, including the paged
+  generic and power-of-two paths.
 - `include/w4/kvequalbytes.cuh`: FP16 at S versus W4 at 4S, exact byte
   accounting, FP64 references, correctness gates, and opt-in timing.
 - `tests/`: oracle, device, and focused KV gates. `benchmarks/`: timing
@@ -107,5 +114,9 @@ recorded in `docs/RUNGS.md`.
 
 ## Next measurements
 
-Run the fixed equal-payload latency matrix under controlled benchmark
-conditions. The latency hypothesis is not validated by the correctness results.
+- Run the fixed equal-payload latency matrix under controlled benchmark
+  conditions.
+- Compare the paged fast path with its generic reference under the same
+  conditions.
+
+Neither performance hypothesis is validated by the correctness results.

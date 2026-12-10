@@ -594,14 +594,25 @@ inline void attention_f8_flash(const DeviceKVF8& p, const __half* q,
 // bt[t/page]*page + t%page of the head's pool slab (npages*page rows per
 // head). Tiles partition the LOGICAL range, so every position is still
 // touched exactly once and the k_out/v_out hooks reproduce the contiguous
-// dequant bitwise (hooks write by logical position).
-__global__ void flash_w4_paged_phase1(const DeviceKVW4 p,
-                                      const __half* __restrict__ q,
-                                      const int* __restrict__ bt,
-                                      const int page, const int pool_rows,
-                                      float* __restrict__ part,
-                                      __half* __restrict__ k_out,
-                                      __half* __restrict__ v_out) {
+// dequant bitwise (hooks write by logical position). Power-of-two pages use
+// shift/mask address arithmetic; other page sizes keep the generic div/mod.
+template <bool PowerOfTwo>
+__device__ __forceinline__ int paged_logical_row(const int* bt, int t, int page,
+                                                 int page_shift,
+                                                 int page_mask) {
+  if constexpr (PowerOfTwo) {
+    const uint32_t physical = (uint32_t)bt[t >> page_shift];
+    return (int)((physical << page_shift) + (uint32_t)(t & page_mask));
+  }
+  return bt[t / page] * page + (t % page);
+}
+
+template <bool PowerOfTwo>
+__device__ __forceinline__ void flash_w4_paged_phase1_body(
+    const DeviceKVW4 p, const __half* __restrict__ q,
+    const int* __restrict__ bt, const int page, const int page_shift,
+    const int page_mask, const int pool_rows, float* __restrict__ part,
+    __half* __restrict__ k_out, __half* __restrict__ v_out) {
   __shared__ float q_sh[KV_MAX_D];
   __shared__ float sc[FLASH_TILE];
   __shared__ float acc[KV_MAX_D];
@@ -627,7 +638,8 @@ __global__ void flash_w4_paged_phase1(const DeviceKVW4 p,
   const size_t off_z = (size_t)h * pool_rows * words(p.G);
 
   for (int t = t0 + wid; t < t1; t += 8) {
-    const int row = bt[t / page] * page + (t % page);
+    const int row = paged_logical_row<PowerOfTwo>(bt, t, page, page_shift,
+                                                  page_mask);
     float a = 0.0f;
     for (int w = lane; w < wd; w += 32) {
       const int k0 = 8 * w;
@@ -697,7 +709,8 @@ __global__ void flash_w4_paged_phase1(const DeviceKVW4 p,
     const int w = d / 8, j = d % 8, g = d / p.gs;
     float a = 0.0f;
     for (int t = t0; t < t1; ++t) {
-      const int row = bt[t / page] * page + (t % page);
+      const int row = paged_logical_row<PowerOfTwo>(bt, t, page, page_shift,
+                                                  page_mask);
       const __half s = p.s_v[off_s + (size_t)row * p.G + g];
       const int z =
           p.symmetric
@@ -722,11 +735,31 @@ __global__ void flash_w4_paged_phase1(const DeviceKVW4 p,
   for (int d = tid; d < D; d += 256) base[2 + d] = acc[d];
 }
 
-inline void attention_w4_flash_paged(const DeviceKVW4& p, const int* bt,
-                                     int page, int npages, const __half* q,
-                                     __half* out, cudaStream_t stream = 0,
-                                     __half* k_out = nullptr,
-                                     __half* v_out = nullptr) {
+__global__ void flash_w4_paged_phase1(const DeviceKVW4 p,
+                                      const __half* __restrict__ q,
+                                      const int* __restrict__ bt,
+                                      const int page, const int pool_rows,
+                                      float* __restrict__ part,
+                                      __half* __restrict__ k_out,
+                                      __half* __restrict__ v_out) {
+  flash_w4_paged_phase1_body<false>(p, q, bt, page, 0, 0, pool_rows, part,
+                                    k_out, v_out);
+}
+
+__global__ void flash_w4_paged_pow2_phase1(
+    const DeviceKVW4 p, const __half* __restrict__ q,
+    const int* __restrict__ bt, const int page_shift, const int page_mask,
+    const int pool_rows, float* __restrict__ part,
+    __half* __restrict__ k_out, __half* __restrict__ v_out) {
+  flash_w4_paged_phase1_body<true>(p, q, bt, 0, page_shift, page_mask,
+                                   pool_rows, part, k_out, v_out);
+}
+
+inline void attention_w4_flash_paged_impl(const DeviceKVW4& p, const int* bt,
+                                          int page, int npages, const __half* q,
+                                          __half* out, cudaStream_t stream,
+                                          __half* k_out, __half* v_out,
+                                          bool allow_pow2) {
   // p.S is the logical position count; the pool slab per head has
   // npages*page rows. Host-side structural validation lives in
   // validate_paged; this is the device contract.
@@ -756,11 +789,40 @@ inline void attention_w4_flash_paged(const DeviceKVW4& p, const int* bt,
   const int T = (p.S + FLASH_TILE - 1) / FLASH_TILE;
   float* part = kv_part_scratch((size_t)p.H * T * (p.D + 2));
   const dim3 grid((unsigned)p.H, (unsigned)T);
-  flash_w4_paged_phase1<<<grid, 256, 0, stream>>>(
-      p, q, bt, page, npages * page, part, k_out, v_out);
-  cuda_check(cudaGetLastError(), "flash_w4_paged_phase1");
+  const int pool_rows = npages * page;
+  if (allow_pow2 && (page & (page - 1)) == 0) {
+    int page_shift = 0;
+    for (int n = page; n > 1; n >>= 1) ++page_shift;
+    const int page_mask = page - 1;
+    flash_w4_paged_pow2_phase1<<<grid, 256, 0, stream>>>(
+        p, q, bt, page_shift, page_mask, pool_rows, part, k_out, v_out);
+    cuda_check(cudaGetLastError(), "flash_w4_paged_pow2_phase1");
+  } else {
+    flash_w4_paged_phase1<<<grid, 256, 0, stream>>>(
+        p, q, bt, page, pool_rows, part, k_out, v_out);
+    cuda_check(cudaGetLastError(), "flash_w4_paged_phase1");
+  }
   flash_phase2<<<p.H, 256, 0, stream>>>(part, out, T, p.D);
   cuda_check(cudaGetLastError(), "flash_phase2");
+}
+
+// Reference entry that always launches the original generic div/mod kernel.
+// It carries the same host contract as the public auto-dispatching entry.
+inline void attention_w4_flash_paged_generic(
+    const DeviceKVW4& p, const int* bt, int page, int npages, const __half* q,
+    __half* out, cudaStream_t stream = 0, __half* k_out = nullptr,
+    __half* v_out = nullptr) {
+  attention_w4_flash_paged_impl(p, bt, page, npages, q, out, stream, k_out,
+                                v_out, false);
+}
+
+inline void attention_w4_flash_paged(const DeviceKVW4& p, const int* bt,
+                                     int page, int npages, const __half* q,
+                                     __half* out, cudaStream_t stream = 0,
+                                     __half* k_out = nullptr,
+                                     __half* v_out = nullptr) {
+  attention_w4_flash_paged_impl(p, bt, page, npages, q, out, stream, k_out,
+                                v_out, true);
 }
 
 }  // namespace w4::gpu

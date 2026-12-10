@@ -366,8 +366,10 @@ cache bytes):
   and not placement; it is per-position address arithmetic, the runtime
   `pos / page` and `pos % page` on every position of both walks, which
   a power-of-two page size cannot remove because `page` is a runtime
-  value. The renamed lever: a power-of-two fast path (shift/mask) or
-  page-aligned tiling. A kernel change, recorded not done.
+  value. At the 2026-11-05 sweep this identified the next kernel change:
+  a power-of-two fast path using shift/mask addressing. That bounded
+  implementation landed on 2026-12-09 and is recorded below. Its
+  timing comparison remains blocked by controlled benchmark admission.
 
 ## R8: SIMT/MMA dispatcher
 
@@ -422,8 +424,8 @@ Deep line-by-line audit of code and tests (branch `correctness-pass`):
   gridDim.x), the MXFP4 subnormal-amax floor taken before log2.
 - compute-sanitizer memcheck and racecheck clean.
 - Audit suite at landing: CTest 2/2 = 930 device + 212928 host checks, zero
-  warnings. The 2026-12-09 equal-payload gates below bring the current total to
-  957 device + 212928 host checks.
+  warnings. The 2026-12-09 next-task gates below bring the current total to
+  1012 device + 212928 host checks.
 
 ## Equal-payload KV experiment (2026-12-09)
 
@@ -462,13 +464,50 @@ and the equal-bytes portion of `tests/kv_next_gates.cuh`.
 No equal-payload timing was run. These are correctness and accounting results,
 not a latency result.
 
+## Paged power-of-two fast path (2026-12-09)
+
+Contents: the paged portion of `include/w4/kvflash.cuh` and
+`tests/kv_next_gates.cuh`.
+
+- One shared device body preserves the score and V walks. The original
+  `flash_w4_paged_phase1` wrapper retains runtime div/mod. The new
+  `flash_w4_paged_pow2_phase1` wrapper resolves the logical page by shift and
+  the offset by mask in both walks. Public `attention_w4_flash_paged` selects
+  it only for power-of-two pages. `attention_w4_flash_paged_generic` always
+  launches the original path for fallback and reference checks.
+- Validation runs before shift setup. The shift is derived by a positive-int
+  loop, the mask is `page - 1`, physical-page shifting is unsigned, and the
+  existing pool-row bound keeps valid results below 2^31. Page 1 uses shift 0.
+- Ten real-path cases cover pages {1, 2, 4, 16, 32, 64, 256} plus non-power-of-
+  two fallback pages {24, 48}, shuffled and in-order tables, symmetric and
+  asymmetric caches, ragged D and S, and S=5000. Every output and every K/V
+  hook is bitwise equal between generic and automatic paths. Automatic hooks
+  also match the host dequant reference bitwise.
+- Eight shared-prefix views cover long and short sequences, both sign modes,
+  and shuffled plus in-order tables. Every generic/automatic output pair is
+  bitwise equal and every automatic output meets the FP64 reference at 1e-3;
+  worst rel L2 is 2.181e-4. The existing page=16 prefix gates also pass.
+- Focused invalid-input checks cover zero and negative pages, zero pages in
+  the pool, null table/query/output, both host entries, pool rows at 2^31, and
+  extreme signed geometry. All pre-existing entry contracts remain green.
+- No page-aligned tiling was introduced. The bounded path is correct, but its
+  performance is unmeasured because controlled benchmark admission failed. The
+  old generic paged timing record is not a fast-path result.
+
+Focused `test_kv_next`: 82 checks, 0 failures. Full CTest 2/2: 1012 device and
+212928 host checks, 0 failures, zero build warnings. Focused
+compute-sanitizer memcheck: 0 errors. Focused racecheck: 0 hazards and 0
+warnings. No pinned JSON changed.
+
 ## Open levers
 
 - The chunk-staged shared-memory V pass for the small-cache KV loss.
 - Equal-payload latency timing after full controlled benchmark admission. Implementation,
   large-shape correctness, and accuracy gates are complete; the latency
   hypothesis is not validated.
-- The paged power-of-two fast path.
+- Paged fast-path timing against the generic path after full controlled benchmark admission.
+  Implementation and bitwise gates are complete; the speed hypothesis is not
+  validated.
 - Emulated formats beyond the two landed (MXFP4 GEMM, E4M3 KV).
 
 ## Ceiling honesty

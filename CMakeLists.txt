@@ -58,8 +58,8 @@ target_link_libraries(test_gpu PRIVATE w4 CUDA::cublas)
 target_compile_options(test_gpu PRIVATE -Wall -Wextra)
 add_test(NAME gpu COMMAND test_gpu)
 
-# Focused runner for the equal-bytes gates. The same gate functions also run
-# inside test_gpu, so the standard CTest suite stays 2/2.
+# Focused runner for the equal-bytes and paged fast-path gates. The same gate
+# functions also run inside test_gpu, so the standard CTest suite stays 2/2.
 add_executable(test_kv_next tests/test_kv_next.cu)
 target_link_libraries(test_kv_next PRIVATE w4)
 target_compile_options(test_kv_next PRIVATE -Wall -Wextra)

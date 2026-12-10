@@ -36,7 +36,10 @@
 //      with exact byte accounting, FP64 references, accuracy gates, and
 //      bitwise K/V hooks. The benchmark's timing mode is opt-in and blocked
 //      until MEAS-B admission.
-//
+//  10. Paged power-of-two pages: automatic shift/mask and generic div/mod
+//      paths must match outputs and K/V hooks bitwise over shuffled/in-order
+//      tables, ragged shapes, fallback pages, and shared prefixes.
+
 #include <cstdio>
 #include <cstring>
 #include <vector>
