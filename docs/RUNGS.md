@@ -368,8 +368,8 @@ cache bytes):
   a power-of-two page size cannot remove because `page` is a runtime
   value. At the 2026-11-05 sweep this identified the next kernel change:
   a power-of-two fast path using shift/mask addressing. That bounded
-  implementation landed on 2026-12-09 and is recorded below. Its
-  timing comparison remains blocked by controlled benchmark admission.
+  implementation landed on 2026-12-09 and is recorded below. Its admitted
+  generic-versus-automatic timing is now recorded in the 2026-12-19 section.
 
 ## R8: SIMT/MMA dispatcher
 
@@ -490,9 +490,38 @@ Contents: the paged portion of `include/w4/kvflash.cuh` and
 - Focused invalid-input checks cover zero and negative pages, zero pages in
   the pool, null table/query/output, both host entries, pool rows at 2^31, and
   extreme signed geometry. All pre-existing entry contracts remain green.
-- No page-aligned tiling was introduced. The bounded path is correct, but its
-  performance is unmeasured because controlled benchmark admission failed. The
-  old generic paged timing record is not a fast-path result.
+- No page-aligned tiling was introduced. The bounded path is correct, and its
+  admitted 2026-12-19 timing is now measured. The old generic paged timing
+  record is not a fast-path result.
+
+### Admitted generic-versus-automatic timing (2026-12-19)
+
+The local `bench_paged_pow2` harness passed correctness-only checks, CTest 2/2,
+and focused 82/82 gates. Fresh admission passed at 89.27 W minimum sustained
+power and 350.7 GB/s standalone triad. In-session triad was 342.038475 GB/s.
+Every one of the 60 cells passed its bitwise output gate before timing, then
+ran two warmups per path and nine interleaved measured pairs.
+
+Automatic shift/mask won all 60 cells. Generic/automatic ratios of median times
+spanned 1.130428x to 1.212174x, or 11.537959% to 17.503589% lower automatic
+latency. Every raw array and paired ratio is in
+`data/w4a16_paged_pow2_meas_b_20261219.json`.
+
+| H | S | Ratio range over page sizes and placements | Median ratio |
+|---|---|--------------------------------------------|--------------|
+| 8 | 2048 | 1.163569-1.169876 | 1.165557 |
+| 8 | 8192 | 1.202287-1.212174 | 1.207993 |
+| 8 | 32768 | 1.145995-1.162231 | 1.157318 |
+| 32 | 2048 | 1.205076-1.209634 | 1.207968 |
+| 32 | 8192 | 1.153580-1.172396 | 1.158949 |
+| 32 | 32768 | 1.130428-1.133000 | 1.132048 |
+
+Page-size medians span only 1.162352x to 1.167255x. In-order and shuffled
+medians are 1.165308x and 1.162638x. The result matches the diagnosis from the
+flat old page-size sweep: runtime div/mod instructions were the tax. Shift/mask
+removes those instructions while processing the same positions, bytes,
+dequantization, and accumulation order. This is why the output stays bitwise
+and the speedup does not depend on page-size tuning or placement.
 
 Focused `test_kv_next`: 82 checks, 0 failures. Full CTest 2/2: 1012 device and
 212928 host checks, 0 failures, zero build warnings. Focused
@@ -505,10 +534,10 @@ warnings. No pinned JSON changed.
 - Equal-payload latency timing after full controlled benchmark admission. Implementation,
   large-shape correctness, and accuracy gates are complete; the latency
   hypothesis is not validated.
-- Paged fast-path timing against the generic path after full controlled benchmark admission.
-  Implementation and bitwise gates are complete; the speed hypothesis is not
-  validated.
 - Emulated formats beyond the two landed (MXFP4 GEMM, E4M3 KV).
+
+The paged fast-path timing question is closed by the admitted 2026-12-19
+result above. Shift/mask won all 60 cells and is no longer an unmeasured lever.
 
 ## Ceiling honesty
 

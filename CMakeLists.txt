@@ -97,3 +97,9 @@ target_link_libraries(bench_equal_bytes PRIVATE w4)
 target_compile_options(bench_equal_bytes PRIVATE -Wall -Wextra)
 target_compile_definitions(bench_equal_bytes PRIVATE
   W4_BUILD_TYPE="${CMAKE_BUILD_TYPE}")
+
+add_executable(bench_paged_pow2 benchmarks/bench_paged_pow2.cu)
+target_link_libraries(bench_paged_pow2 PRIVATE w4)
+target_compile_options(bench_paged_pow2 PRIVATE -Wall -Wextra)
+target_compile_definitions(bench_paged_pow2 PRIVATE
+  W4_BUILD_TYPE="${CMAKE_BUILD_TYPE}")

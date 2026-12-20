@@ -20,8 +20,9 @@ reference class is Marlin / AWQ / TensorRT-LLM.
 - CTest 2/2: 1012 device + 212928 host checks, zero warnings. The focused
   `test_kv_next` runner contributes 82 of the device checks.
   compute-sanitizer memcheck and racecheck are clean on the new paths.
-- Both new timing comparisons await controlled benchmark conditions.
-  Existing pinned benchmark JSONs are unchanged.
+- Paged generic-versus-automatic timing ran under MEAS-B on 2026-12-19.
+  Shift/mask won all 60 cells with bitwise-equal outputs and 1.130428x to
+  1.212174x generic/automatic ratios. Raw JSON preserves every repetition.
 - The group-walk classes vLLM's exllama kernels get wrong
   (vllm-project/vllm#60921) are gated here and pass.
 
@@ -55,9 +56,10 @@ up. The KV win is a 4x smaller cache, not wall time.
   accuracy: rel L2 2.57e-2 vs W4's 1.17e-1.
 - The generic paged W4 path cost 0.51–0.66x of contiguous at page=16;
   that measured tax was per-position div/mod, not page size or placement.
-  Power-of-two pages now use shift/mask addressing and other pages retain
-  that generic fallback. No fast-path latency ratio is claimed because
-  controlled timing has not run.
+  Power-of-two pages now replace those operations with shift/mask addressing.
+  Against the generic paged path, the specialized path won all 60 admitted
+  cells at 1.130428x to 1.212174x, with bitwise-equal outputs. Other page
+  sizes retain the generic fallback.
 
 ## Build and test
 
@@ -68,12 +70,16 @@ ctest --test-dir build
 ```
 
 Benchmarks: `build/bench_baseline`, `build/bench_fused`,
-`build/bench_mx`, `build/bench_attention`, `build/bench_equal_bytes`. Raw reps
+`build/bench_mx`, `build/bench_attention`, `build/bench_equal_bytes`,
+`build/bench_paged_pow2`. Raw reps
 + machine metadata land in `data/` for the original benchmarks. The equal-bytes
 benchmark writes to stdout unless `--out=path` is given and defaults to
 correctness-only. Timing requires both `--timing` and `--meas-b-admitted`
 after the controlled benchmark checks pass. Its latency rule and large shapes
-are fixed in `include/w4/kvequalbytes.cuh`.
+are fixed in `include/w4/kvequalbytes.cuh`. The paged comparison uses
+`build/bench_paged_pow2 --check` for correctness-only harness validation and
+requires `--timing --meas-b-admitted --out=path` for its fixed 60-cell sweep.
+Both timing programs preserve raw interleaved pairs.
 
 Focused KV gates: `build/test_kv_next`. These same gates also run inside
 `test_gpu`, so the standard suite remains CTest 2/2.
@@ -112,11 +118,12 @@ new equal-payload experiment is separate: its four large configurations all
 executed explicit FP64 references. The correctness and accounting results are
 recorded in `docs/RUNGS.md`.
 
-## Next measurements
+## Latest admitted measurement
 
-- Run the fixed equal-payload latency matrix under controlled benchmark
-  conditions.
-- Compare the paged fast path with its generic reference under the same
-  conditions.
+Paged shift/mask kept the positions and arithmetic fixed while removing
+runtime div/mod from both position walks. It won all 60 page/placement/H/S cells
+with 11.537959% to 17.503589% lower latency and bitwise-equal outputs. Raw
+evidence: `data/w4a16_paged_pow2_meas_b_20261219.json`.
 
-Neither performance hypothesis is validated by the correctness results.
+These are local RTX 5060 Laptop results on the fixed matrices. They make no
+claim against vLLM's paged attention or beyond the tested shapes.
