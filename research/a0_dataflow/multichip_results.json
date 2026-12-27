@@ -1,0 +1,477 @@
+{
+  "claim_scope": "Functional exact-arithmetic correctness and deterministic transport/reduction schedules. Arithmetic execution time and hardware performance are excluded.",
+  "collective_contract": "Reduce in ascending device_id, align exact coefficients to the minimum exponent, sum in signed 512-bit arithmetic, and canonicalize",
+  "coverage": {
+    "excluded": "KPM, RTL, physical hardware, measured latency, power, thermal behavior, and performance claims",
+    "oracle": "Independent exact rational arithmetic with separate FP16 and MXFP4 decoding",
+    "shape": {
+      "k": 80,
+      "m": 2,
+      "n": 3
+    },
+    "single_device_partitions": [
+      [
+        0,
+        80
+      ]
+    ],
+    "two_device_partitions": [
+      [
+        0,
+        64
+      ],
+      [
+        64,
+        80
+      ]
+    ]
+  },
+  "numeric_contract": {
+    "activations": "Finite FP16 bit patterns",
+    "malformed_inputs": "E8M0 scale 0xFF and non-finite FP16 activations are rejected",
+    "outputs": "Canonical signed 512-bit coefficient and signed 32-bit exponent; zero is uniquely encoded as coefficient 0 and exponent 0",
+    "weights": "MXFP4 E2M1 codes packed eight per 32-bit word, low nibble first, with one E8M0 scale per 32 elements"
+  },
+  "output_bits_identical": true,
+  "partition_contract": "Split K at whole 32-element MXFP4 block boundaries. Two devices require at least two blocks; a ragged final block remains in the second shard.",
+  "schema_version": 1,
+  "single_device": {
+    "collective": {
+      "contract": "Reduce in ascending device_id, align canonical signed 512-bit coefficients to the minimum exponent, sum exactly, and canonicalize",
+      "event": {
+        "cycles": 23,
+        "device_count": 1,
+        "end_cycle": 175,
+        "output_count": 6,
+        "phase": "collective",
+        "sequence": 2,
+        "start_cycle": 152
+      }
+    },
+    "device_count": 1,
+    "execution_trace": [
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 80,
+        "nonzero_terms": 57,
+        "output_column": 0,
+        "output_row": 0,
+        "partial": {
+          "coefficient_hex": "1bfcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 80,
+        "nonzero_terms": 57,
+        "output_column": 1,
+        "output_row": 0,
+        "partial": {
+          "coefficient_hex": "1bfcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 80,
+        "nonzero_terms": 57,
+        "output_column": 2,
+        "output_row": 0,
+        "partial": {
+          "coefficient_hex": "1bfcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 80,
+        "nonzero_terms": 59,
+        "output_column": 0,
+        "output_row": 1,
+        "partial": {
+          "coefficient_hex": "0d080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 80,
+        "nonzero_terms": 59,
+        "output_column": 1,
+        "output_row": 1,
+        "partial": {
+          "coefficient_hex": "0d080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 80,
+        "nonzero_terms": 59,
+        "output_column": 2,
+        "output_row": 1,
+        "partial": {
+          "coefficient_hex": "0d080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "exponent": -4
+        }
+      }
+    ],
+    "interconnect": {
+      "link_bytes_per_cycle": 16,
+      "link_latency_cycles": 7,
+      "reduction_base_cycles": 5,
+      "reduction_cycles": 23,
+      "reduction_cycles_per_output": 3,
+      "request_bytes": 1095,
+      "response_bytes": 1100,
+      "schedule_cycles": 175,
+      "scope": "Serialized host-link transfers and exact collective control only; arithmetic execution time is excluded",
+      "total_bytes": 2195,
+      "transfer_cycles": 152
+    },
+    "link_trace": [
+      {
+        "bytes": 1095,
+        "cycles": 76,
+        "device_id": 0,
+        "end_cycle": 76,
+        "phase": "request",
+        "sequence": 0,
+        "start_cycle": 0
+      },
+      {
+        "bytes": 1100,
+        "cycles": 76,
+        "device_id": 0,
+        "end_cycle": 152,
+        "phase": "response",
+        "sequence": 1,
+        "start_cycle": 76
+      }
+    ],
+    "op": "mxfp4_gemm_result",
+    "outputs": [
+      {
+        "coefficient_hex": "1bfcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "exponent": -4
+      },
+      {
+        "coefficient_hex": "1bfcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "exponent": -4
+      },
+      {
+        "coefficient_hex": "1bfcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "exponent": -4
+      },
+      {
+        "coefficient_hex": "0d080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "exponent": -4
+      },
+      {
+        "coefficient_hex": "0d080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "exponent": -4
+      },
+      {
+        "coefficient_hex": "0d080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "exponent": -4
+      }
+    ],
+    "outputs_are_canonical": true,
+    "partitions": [
+      {
+        "device_id": 0,
+        "k_start": 0,
+        "k_stop": 80
+      }
+    ],
+    "schema_version": 1,
+    "shape": {
+      "k": 80,
+      "m": 2,
+      "n": 3
+    }
+  },
+  "two_device": {
+    "collective": {
+      "contract": "Reduce in ascending device_id, align canonical signed 512-bit coefficients to the minimum exponent, sum exactly, and canonicalize",
+      "event": {
+        "cycles": 41,
+        "device_count": 2,
+        "end_cycle": 289,
+        "output_count": 6,
+        "phase": "collective",
+        "sequence": 4,
+        "start_cycle": 248
+      }
+    },
+    "device_count": 2,
+    "execution_trace": [
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 64,
+        "nonzero_terms": 46,
+        "output_column": 0,
+        "output_row": 0,
+        "partial": {
+          "coefficient_hex": "33fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 64,
+        "nonzero_terms": 46,
+        "output_column": 1,
+        "output_row": 0,
+        "partial": {
+          "coefficient_hex": "33fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 64,
+        "nonzero_terms": 46,
+        "output_column": 2,
+        "output_row": 0,
+        "partial": {
+          "coefficient_hex": "33fcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 64,
+        "nonzero_terms": 47,
+        "output_column": 0,
+        "output_row": 1,
+        "partial": {
+          "coefficient_hex": "71050000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 64,
+        "nonzero_terms": 47,
+        "output_column": 1,
+        "output_row": 1,
+        "partial": {
+          "coefficient_hex": "71050000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 0,
+        "event": "exact_dot",
+        "k_start": 0,
+        "k_stop": 64,
+        "nonzero_terms": 47,
+        "output_column": 2,
+        "output_row": 1,
+        "partial": {
+          "coefficient_hex": "71050000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "exponent": -4
+        }
+      },
+      {
+        "device_id": 1,
+        "event": "exact_dot",
+        "k_start": 64,
+        "k_stop": 80,
+        "nonzero_terms": 11,
+        "output_column": 0,
+        "output_row": 0,
+        "partial": {
+          "coefficient_hex": "fdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "exponent": -1
+        }
+      },
+      {
+        "device_id": 1,
+        "event": "exact_dot",
+        "k_start": 64,
+        "k_stop": 80,
+        "nonzero_terms": 11,
+        "output_column": 1,
+        "output_row": 0,
+        "partial": {
+          "coefficient_hex": "fdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "exponent": -1
+        }
+      },
+      {
+        "device_id": 1,
+        "event": "exact_dot",
+        "k_start": 64,
+        "k_stop": 80,
+        "nonzero_terms": 11,
+        "output_column": 2,
+        "output_row": 0,
+        "partial": {
+          "coefficient_hex": "fdffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "exponent": -1
+        }
+      },
+      {
+        "device_id": 1,
+        "event": "exact_dot",
+        "k_start": 64,
+        "k_stop": 80,
+        "nonzero_terms": 12,
+        "output_column": 0,
+        "output_row": 1,
+        "partial": {
+          "coefficient_hex": "a7000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "exponent": -2
+        }
+      },
+      {
+        "device_id": 1,
+        "event": "exact_dot",
+        "k_start": 64,
+        "k_stop": 80,
+        "nonzero_terms": 12,
+        "output_column": 1,
+        "output_row": 1,
+        "partial": {
+          "coefficient_hex": "a7000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "exponent": -2
+        }
+      },
+      {
+        "device_id": 1,
+        "event": "exact_dot",
+        "k_start": 64,
+        "k_stop": 80,
+        "nonzero_terms": 12,
+        "output_column": 2,
+        "output_row": 1,
+        "partial": {
+          "coefficient_hex": "a7000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+          "exponent": -2
+        }
+      }
+    ],
+    "interconnect": {
+      "link_bytes_per_cycle": 16,
+      "link_latency_cycles": 7,
+      "reduction_base_cycles": 5,
+      "reduction_cycles": 41,
+      "reduction_cycles_per_output": 3,
+      "request_bytes": 1293,
+      "response_bytes": 2201,
+      "schedule_cycles": 289,
+      "scope": "Serialized host-link transfers and exact collective control only; arithmetic execution time is excluded",
+      "total_bytes": 3494,
+      "transfer_cycles": 248
+    },
+    "link_trace": [
+      {
+        "bytes": 913,
+        "cycles": 65,
+        "device_id": 0,
+        "end_cycle": 65,
+        "phase": "request",
+        "sequence": 0,
+        "start_cycle": 0
+      },
+      {
+        "bytes": 1100,
+        "cycles": 76,
+        "device_id": 0,
+        "end_cycle": 141,
+        "phase": "response",
+        "sequence": 1,
+        "start_cycle": 65
+      },
+      {
+        "bytes": 380,
+        "cycles": 31,
+        "device_id": 1,
+        "end_cycle": 172,
+        "phase": "request",
+        "sequence": 2,
+        "start_cycle": 141
+      },
+      {
+        "bytes": 1101,
+        "cycles": 76,
+        "device_id": 1,
+        "end_cycle": 248,
+        "phase": "response",
+        "sequence": 3,
+        "start_cycle": 172
+      }
+    ],
+    "op": "mxfp4_gemm_result",
+    "outputs": [
+      {
+        "coefficient_hex": "1bfcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "exponent": -4
+      },
+      {
+        "coefficient_hex": "1bfcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "exponent": -4
+      },
+      {
+        "coefficient_hex": "1bfcffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "exponent": -4
+      },
+      {
+        "coefficient_hex": "0d080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "exponent": -4
+      },
+      {
+        "coefficient_hex": "0d080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "exponent": -4
+      },
+      {
+        "coefficient_hex": "0d080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "exponent": -4
+      }
+    ],
+    "outputs_are_canonical": true,
+    "partitions": [
+      {
+        "device_id": 0,
+        "k_start": 0,
+        "k_stop": 64
+      },
+      {
+        "device_id": 1,
+        "k_start": 64,
+        "k_stop": 80
+      }
+    ],
+    "schema_version": 1,
+    "shape": {
+      "k": 80,
+      "m": 2,
+      "n": 3
+    }
+  }
+}
