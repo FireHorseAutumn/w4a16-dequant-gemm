@@ -1,8 +1,10 @@
-# A0 Quantized Dataflow Model
+# A0 Quantized Dataflow and Multi-Chip Models
 
-CPU-only analytical accounting for quantized ML dataflow. The model compares
-two-pass, fused, and partitioned GEMM with monolithic and split attention. It
-uses MXFP4 E2M1/E8M0, FP8 E4M3 KV, W4A16, and FP16. No INT8 baseline is used.
+CPU-only analytical accounting and functional simulation for quantized ML
+dataflow. The analytical model compares two-pass, fused, and partitioned GEMM
+with monolithic and split attention. The functional model executes MXFP4 GEMM
+on one or two simulated devices. Numeric formats are MXFP4 E2M1/E8M0, FP8 E4M3
+KV, W4A16, and FP16. No INT8 baseline is used.
 
 ## Status
 
@@ -12,11 +14,17 @@ uses MXFP4 E2M1/E8M0, FP8 E4M3 KV, W4A16, and FP16. No INT8 baseline is used.
   whole-problem residency behavior.
 - FP16, W4A16, and FP8 E4M3 cache comparisons, including split-S partial
   traffic and the repository's published equal-payload example.
-- Seventeen focused tests, including hand-derived accounting and deliberate
-  defect cases. Full project CTest passes 3/3.
+- One functional bit-accurate MXFP4 device, an independent exact-rational
+  oracle, and QEMU-user host integration over a Unix stream socket.
+- Two-device execution with deterministic output equivalence, exact collective
+  reduction, explicit wire traffic, and a declared transport/reduction schedule.
+- Twenty-nine focused tests pass, including hand-derived accounting, deliberate
+  defects, and QEMU host execution for both device counts. Full project CTest
+  passes 3/3.
 
-All latency values are predictions under declared rates. No hardware was
-executed and no hardware performance is claimed.
+Analytical latency values are predictions under declared rates. Multi-chip
+schedule cycles cover serialized link transfers and collective control only;
+they exclude arithmetic execution time. No hardware performance is claimed.
 
 ## Build and test
 
@@ -25,24 +33,58 @@ From the repository root:
 ```sh
 python3 research/a0_dataflow/run_analysis.py \
   --out research/a0_dataflow/results.json
+python3 research/a0_dataflow/run_multichip.py \
+  --out research/a0_dataflow/multichip_results.json
 python3 -m unittest discover -s research/a0_dataflow -p 'test_*.py' -v
 ```
 
-The standard CMake/CTest build also discovers the analytical suite when
-Python 3 is available. Repeated report generation is byte-identical.
+The standard CMake/CTest build discovers both suites when Python 3 is available.
+Repeated report generation is byte-identical. The QEMU integration tests require
+`qemu-x86_64` on x86-64 and report an explicit skip elsewhere.
+
+## Functional device contract
+
+The device accepts finite FP16 activation bits and MXFP4 weights packed eight
+4-bit codes per 32-bit word, low nibble first. Each 32-element group has one
+E8M0 scale. Scale `0xFF` and non-finite activations are rejected.
+
+Each dot product uses exact dyadic arithmetic. The output is a canonical signed
+512-bit integer coefficient and signed 32-bit binary exponent, representing
+`coefficient * 2**exponent`. Zero has the unique encoding `0 * 2**0`. Overflow
+is rejected. The independent oracle decodes FP16 through the host standard
+library, evaluates MXFP4 with exact rational arithmetic, and emits the same
+canonical output contract without calling the device arithmetic.
+
+Two-device execution splits K at whole 32-element MXFP4 block boundaries. The
+checked-in example uses M=2, N=3, K=80, so the ranges are 0:64 and 64:80. The
+collective requires ordered responses from device 0 and device 1, checks exact
+K coverage and response shapes, aligns partial coefficients to the minimum
+exponent, sums exactly, and canonicalizes. Single-device and two-device output
+bits must agree with each other and with the independent oracle.
+
+Every request and response is canonical JSON. The trace charges its actual
+UTF-8 byte count and `link_latency_cycles + ceil(bytes/link_bytes_per_cycle)`.
+The collective charges its declared base and per-output, per-device cycles.
+For the checked-in example, single-device transport is 2,195 bytes and 152
+transfer cycles; two-device transport is 3,494 bytes and 248 transfer cycles.
+Their total schedules are 175 and 289 cycles after collective control. These
+are deterministic model outputs, not timings.
 
 ## Layout
 
-- `model.py`: formats, accounting, dataflow models, latency model, and defect
-  checks.
-- `run_analysis.py`: deterministic report generator and sensitivity scenarios.
-- `test_model.py`: known-answer and negative tests.
-- `results.json`: generated analytical output with no timestamps or machine
-  measurements.
+- `model.py`: analytical formats, accounting, dataflow, latency, and defects.
+- `run_analysis.py`: deterministic analytical report and sensitivity scenarios.
+- `test_model.py`: analytical known-answer and negative tests.
+- `results.json`: generated analytical output with no timestamps or measurements.
+- `multichip.py`: packed inputs, functional device, exact collective, wire
+  protocol, and deterministic transport/reduction traces.
+- `multichip_oracle.py`: independent exact-rational GEMM oracle.
+- `qemu_host.py`: one-request Unix-socket server and host client. The client is
+  executed under QEMU user mode by the integration tests.
+- `run_multichip.py`: deterministic single-device/two-device comparison report.
+- `test_multichip.py`: numerical, partitioning, synchronization, transport,
+  report, and QEMU integration gates.
+- `multichip_results.json`: generated functional output and execution traces.
 
-The two-pass and fused GEMM models differ by exactly `4*N*K` HBM bytes, the
-FP16-weight round trip removed by fusion. Split attention charges
-`H*ceil(S/256)*(D+2)*4` bytes for partials, with one HBM write and one read.
-The README and report define the complete public model scope. Numerical
-outputs, RTL, cycles, power, thermal behavior, and hardware timings are outside
-that scope.
+KPM, RTL, system-mode QEMU device models, arithmetic cycle modeling, power,
+thermal behavior, and measured hardware performance remain outside this scope.
