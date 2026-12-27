@@ -17,8 +17,9 @@ reference class is Marlin / AWQ / TensorRT-LLM.
   bitwise dequant hooks.
 - Paged power-of-two pages use shift/mask addressing. The original generic
   path remains for other page sizes and as a bitwise reference.
-- CTest 2/2: 1012 device + 212928 host checks, zero warnings. The focused
-  `test_kv_next` runner contributes 82 of the device checks.
+- CTest 3/3: 1012 device + 212928 host checks plus 17 A0 analytical
+  model tests, zero warnings. The focused `test_kv_next` runner contributes
+  82 of the device checks.
   compute-sanitizer memcheck and racecheck are clean on the new paths.
 - Paged generic-versus-automatic timing ran under MEAS-B on 2026-12-19.
   Shift/mask won all 60 cells with bitwise-equal outputs and 1.130428x to
@@ -99,6 +100,9 @@ Focused KV gates: `build/test_kv_next`. These same gates also run inside
   accounting, FP64 references, correctness gates, and opt-in timing.
 - `tests/`: oracle, device, and focused KV gates. `benchmarks/`: timing
   harnesses and `error_analysis.cpp`.
+- `research/a0_dataflow/`: CPU-only MXFP4, W4A16, and FP8 dataflow
+  accounting, partitioned-array and attention models, known-answer tests, and
+  deterministic results. See its [README](research/a0_dataflow/README.md).
 
 ## Deeper reading
 

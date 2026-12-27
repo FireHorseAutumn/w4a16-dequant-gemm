@@ -58,8 +58,18 @@ target_link_libraries(test_gpu PRIVATE w4 CUDA::cublas)
 target_compile_options(test_gpu PRIVATE -Wall -Wextra)
 add_test(NAME gpu COMMAND test_gpu)
 
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME a0_dataflow
+    COMMAND ${Python3_EXECUTABLE} -m unittest discover
+      -s ${CMAKE_CURRENT_SOURCE_DIR}/research/a0_dataflow
+      -p "test_*.py")
+  set_tests_properties(a0_dataflow PROPERTIES
+    ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+endif()
+
 # Focused runner for the equal-bytes and paged fast-path gates. The same gate
-# functions also run inside test_gpu, so the standard CTest suite stays 2/2.
+# functions also run inside test_gpu, keeping the core CUDA suite at oracle+gpu.
 add_executable(test_kv_next tests/test_kv_next.cu)
 target_link_libraries(test_kv_next PRIVATE w4)
 target_compile_options(test_kv_next PRIVATE -Wall -Wextra)

@@ -548,3 +548,36 @@ correctness is covered by the bitwise dequant gate only; their FP64 oracle is
 gated at small sizes, so those tables make no precision claim at benchmark
 scale. The new equal-payload experiment separately ran explicit FP64 references
 at all four large shapes, with the summary recorded above.
+
+## A0 quantized dataflow model (2026-12-27)
+
+Contents: `research/a0_dataflow/model.py`, `run_analysis.py`, `test_model.py`,
+`results.json`, and `README.md`.
+
+- CPU-only analytical accounting for MXFP4 E2M1/E8M0, W4A16, FP8 E4M3 KV, and
+  FP16. There is no INT8 path and no hardware execution.
+- Two-pass and fused GEMM differ by exactly `4*N*K` HBM bytes. At
+  M=1/N=4096/K=4096 MXFP4, packed weights total 8,912,896 B, two-pass HBM totals
+  76,038,144 B, fused HBM totals 8,929,280 B, and the eliminated round trip is
+  67,108,864 B.
+- The hypothetical 32-partition tensor array reports exact per-shard bytes,
+  active and padded occupancy, replicated local activations, and maximum local
+  scratch. It emits latency only when the largest whole-problem shard fits the
+  declared 512 KiB SRAM. At the M=1 shape the maximum is 286,976 B. N=1000 has
+  padded occupancy 0.9765625. Oversize shapes return no latency claim.
+- Monolithic and split attention count K and V, exact scale metadata, local
+  score storage, and split partial traffic. The published FP16 S=8192 and W4
+  S=32768 example reproduces 134,217,728 B versus 138,412,032 B total cache and
+  532,480 B versus 2,129,920 B split scratch. FP8 E4M3 has its own current-format
+  path rather than an INT8 surrogate.
+- Dependency latency is the maximum of declared HBM, local, and work terms plus
+  explicit stage costs. Half-bandwidth and double-stage-latency scenarios expose
+  sensitivity. These are illustrative model predictions, not measured hardware
+  performance or Etched specifications.
+- Seventeen tests cover hand-derived examples, real-shape metadata, fusion and
+  scratch identities, imbalance, empty partitions, residency failures,
+  sensitivity, invalid inputs, deterministic generation, and deliberate traffic
+  and scratch defects. Focused tests pass 17/17. Full CTest passes 3/3 and the
+  focused KV runner passes 82/82 with a warning-free build and no cap-kill.
+- `results.json` is byte-identical across repeated generation. SHA-256:
+  `c14633a5afcca7f99b202db9ab0fad39fca9c3af08a6a39ae92944128f1f36f7`.
