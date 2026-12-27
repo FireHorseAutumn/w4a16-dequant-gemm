@@ -1,0 +1,1481 @@
+{
+  "accounting_rules": {
+    "attention": "K and V are both counted. Split-S uses H*T*(D+2)*4 bytes of FP16 partials with T=ceil(S/256), one HBM write and one HBM read.",
+    "gemm": "Packed codes and metadata are counted exactly. Two-pass materializes FP16 weights in HBM. Fused and partitioned paths dequantize without an FP16 weight round trip through HBM.",
+    "latency": "Each stage is the maximum of its HBM, local-memory, and work terms, plus explicit stage and broadcast latencies. These are model predictions under declared rates, not measurements.",
+    "partitioned": "Columns are split as evenly as possible. Activations are broadcast from HBM once and replicated in each local partition. Latency is emitted only when the largest whole-problem partition fits local SRAM."
+  },
+  "analysis_date": "2026-12-27",
+  "attention_fp16_baseline": [
+    {
+      "cache_format": "FP16",
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "monolithic_ns": null,
+          "split_ns": 143299.072
+        },
+        "half_hbm_bandwidth": {
+          "monolithic_ns": null,
+          "split_ns": 274598.144
+        },
+        "nominal": {
+          "monolithic_ns": null,
+          "split_ns": 139299.072
+        }
+      },
+      "monolithic": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 134217728,
+          "encoding": "FP16 K and V",
+          "group_size": 0,
+          "name": "FP16",
+          "scales_bytes": 0,
+          "total_bytes": 134217728,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "monolithic_attention",
+        "dependency_latency_ns": null,
+        "latency_model_valid": false,
+        "scratch_bytes": 1056768,
+        "scratch_level": "local scores and query",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 8192
+        },
+        "stages": {
+          "monolithic_ns": null
+        },
+        "tile_size": 0,
+        "traffic": {
+          "hbm_read_bytes": 134225920,
+          "hbm_total_bytes": 134234112,
+          "hbm_write_bytes": 8192,
+          "local_read_bytes": 1056768,
+          "local_total_bytes": 2113536,
+          "local_write_bytes": 1056768
+        }
+      },
+      "shape": {
+        "d": 128,
+        "h": 32,
+        "s": 8192
+      },
+      "split": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 134217728,
+          "encoding": "FP16 K and V",
+          "group_size": 0,
+          "name": "FP16",
+          "scales_bytes": 0,
+          "total_bytes": 134217728,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "split_attention",
+        "dependency_latency_ns": 139299.072,
+        "latency_model_valid": true,
+        "scratch_bytes": 532480,
+        "scratch_level": "HBM partials",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 8192
+        },
+        "stages": {
+          "phase1_ns": 136758.4,
+          "phase2_ns": 2540.672
+        },
+        "tile_size": 256,
+        "traffic": {
+          "hbm_read_bytes": 134758400,
+          "hbm_total_bytes": 135299072,
+          "hbm_write_bytes": 540672,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    },
+    {
+      "cache_format": "FP16",
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "monolithic_ns": null,
+          "split_ns": 549147.1359999999
+        },
+        "half_hbm_bandwidth": {
+          "monolithic_ns": null,
+          "split_ns": 1086294.2719999999
+        },
+        "nominal": {
+          "monolithic_ns": null,
+          "split_ns": 545147.1359999999
+        }
+      },
+      "monolithic": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 536870912,
+          "encoding": "FP16 K and V",
+          "group_size": 0,
+          "name": "FP16",
+          "scales_bytes": 0,
+          "total_bytes": 536870912,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "monolithic_attention",
+        "dependency_latency_ns": null,
+        "latency_model_valid": false,
+        "scratch_bytes": 4202496,
+        "scratch_level": "local scores and query",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 32768
+        },
+        "stages": {
+          "monolithic_ns": null
+        },
+        "tile_size": 0,
+        "traffic": {
+          "hbm_read_bytes": 536879104,
+          "hbm_total_bytes": 536887296,
+          "hbm_write_bytes": 8192,
+          "local_read_bytes": 4202496,
+          "local_total_bytes": 8404992,
+          "local_write_bytes": 4202496
+        }
+      },
+      "shape": {
+        "d": 128,
+        "h": 32,
+        "s": 32768
+      },
+      "split": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 536870912,
+          "encoding": "FP16 K and V",
+          "group_size": 0,
+          "name": "FP16",
+          "scales_bytes": 0,
+          "total_bytes": 536870912,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "split_attention",
+        "dependency_latency_ns": 545147.1359999999,
+        "latency_model_valid": true,
+        "scratch_bytes": 2129920,
+        "scratch_level": "HBM partials",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 32768
+        },
+        "stages": {
+          "phase1_ns": 541009.024,
+          "phase2_ns": 4138.112
+        },
+        "tile_size": 256,
+        "traffic": {
+          "hbm_read_bytes": 539009024,
+          "hbm_total_bytes": 541147136,
+          "hbm_write_bytes": 2138112,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    }
+  ],
+  "attention_fp8_e4m3": [
+    {
+      "cache_format": "FP8_E4M3",
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "monolithic_ns": null,
+          "split_ns": 77238.784
+        },
+        "half_hbm_bandwidth": {
+          "monolithic_ns": null,
+          "split_ns": 142477.568
+        },
+        "nominal": {
+          "monolithic_ns": null,
+          "split_ns": 73238.784
+        }
+      },
+      "monolithic": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 67108864,
+          "encoding": "E4M3 K and V with FP16 scales",
+          "group_size": 128,
+          "name": "FP8_E4M3",
+          "scales_bytes": 1048576,
+          "total_bytes": 68157440,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "monolithic_attention",
+        "dependency_latency_ns": null,
+        "latency_model_valid": false,
+        "scratch_bytes": 1056768,
+        "scratch_level": "local scores and query",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 8192
+        },
+        "stages": {
+          "monolithic_ns": null
+        },
+        "tile_size": 0,
+        "traffic": {
+          "hbm_read_bytes": 68165632,
+          "hbm_total_bytes": 68173824,
+          "hbm_write_bytes": 8192,
+          "local_read_bytes": 1056768,
+          "local_total_bytes": 2113536,
+          "local_write_bytes": 1056768
+        }
+      },
+      "shape": {
+        "d": 128,
+        "h": 32,
+        "s": 8192
+      },
+      "split": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 67108864,
+          "encoding": "E4M3 K and V with FP16 scales",
+          "group_size": 128,
+          "name": "FP8_E4M3",
+          "scales_bytes": 1048576,
+          "total_bytes": 68157440,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "split_attention",
+        "dependency_latency_ns": 73238.784,
+        "latency_model_valid": true,
+        "scratch_bytes": 532480,
+        "scratch_level": "HBM partials",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 8192
+        },
+        "stages": {
+          "phase1_ns": 70698.112,
+          "phase2_ns": 2540.672
+        },
+        "tile_size": 256,
+        "traffic": {
+          "hbm_read_bytes": 68698112,
+          "hbm_total_bytes": 69238784,
+          "hbm_write_bytes": 540672,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    },
+    {
+      "cache_format": "FP8_E4M3",
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "monolithic_ns": null,
+          "split_ns": 284905.984
+        },
+        "half_hbm_bandwidth": {
+          "monolithic_ns": null,
+          "split_ns": 557811.968
+        },
+        "nominal": {
+          "monolithic_ns": null,
+          "split_ns": 280905.984
+        }
+      },
+      "monolithic": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 268435456,
+          "encoding": "E4M3 K and V with FP16 scales",
+          "group_size": 128,
+          "name": "FP8_E4M3",
+          "scales_bytes": 4194304,
+          "total_bytes": 272629760,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "monolithic_attention",
+        "dependency_latency_ns": null,
+        "latency_model_valid": false,
+        "scratch_bytes": 4202496,
+        "scratch_level": "local scores and query",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 32768
+        },
+        "stages": {
+          "monolithic_ns": null
+        },
+        "tile_size": 0,
+        "traffic": {
+          "hbm_read_bytes": 272637952,
+          "hbm_total_bytes": 272646144,
+          "hbm_write_bytes": 8192,
+          "local_read_bytes": 4202496,
+          "local_total_bytes": 8404992,
+          "local_write_bytes": 4202496
+        }
+      },
+      "shape": {
+        "d": 128,
+        "h": 32,
+        "s": 32768
+      },
+      "split": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 268435456,
+          "encoding": "E4M3 K and V with FP16 scales",
+          "group_size": 128,
+          "name": "FP8_E4M3",
+          "scales_bytes": 4194304,
+          "total_bytes": 272629760,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "split_attention",
+        "dependency_latency_ns": 280905.984,
+        "latency_model_valid": true,
+        "scratch_bytes": 2129920,
+        "scratch_level": "HBM partials",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 32768
+        },
+        "stages": {
+          "phase1_ns": 276767.872,
+          "phase2_ns": 4138.112
+        },
+        "tile_size": 256,
+        "traffic": {
+          "hbm_read_bytes": 274767872,
+          "hbm_total_bytes": 276905984,
+          "hbm_write_bytes": 2138112,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    }
+  ],
+  "attention_w4a16_comparator": [
+    {
+      "cache_format": "W4A16",
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "monolithic_ns": null,
+          "split_ns": 43684.352
+        },
+        "half_hbm_bandwidth": {
+          "monolithic_ns": null,
+          "split_ns": 75368.704
+        },
+        "nominal": {
+          "monolithic_ns": null,
+          "split_ns": 39684.352
+        }
+      },
+      "monolithic": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 33554432,
+          "encoding": "4-bit affine K and V with FP16 scales",
+          "group_size": 128,
+          "name": "W4A16",
+          "scales_bytes": 1048576,
+          "total_bytes": 34603008,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "monolithic_attention",
+        "dependency_latency_ns": null,
+        "latency_model_valid": false,
+        "scratch_bytes": 1056768,
+        "scratch_level": "local scores and query",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 8192
+        },
+        "stages": {
+          "monolithic_ns": null
+        },
+        "tile_size": 0,
+        "traffic": {
+          "hbm_read_bytes": 34611200,
+          "hbm_total_bytes": 34619392,
+          "hbm_write_bytes": 8192,
+          "local_read_bytes": 1056768,
+          "local_total_bytes": 2113536,
+          "local_write_bytes": 1056768
+        }
+      },
+      "shape": {
+        "d": 128,
+        "h": 32,
+        "s": 8192
+      },
+      "split": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 33554432,
+          "encoding": "4-bit affine K and V with FP16 scales",
+          "group_size": 128,
+          "name": "W4A16",
+          "scales_bytes": 1048576,
+          "total_bytes": 34603008,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "split_attention",
+        "dependency_latency_ns": 39684.352,
+        "latency_model_valid": true,
+        "scratch_bytes": 532480,
+        "scratch_level": "HBM partials",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 8192
+        },
+        "stages": {
+          "phase1_ns": 37143.68,
+          "phase2_ns": 2540.672
+        },
+        "tile_size": 256,
+        "traffic": {
+          "hbm_read_bytes": 35143680,
+          "hbm_total_bytes": 35684352,
+          "hbm_write_bytes": 540672,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    },
+    {
+      "cache_format": "W4A16",
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "monolithic_ns": null,
+          "split_ns": 150688.256
+        },
+        "half_hbm_bandwidth": {
+          "monolithic_ns": null,
+          "split_ns": 289376.512
+        },
+        "nominal": {
+          "monolithic_ns": null,
+          "split_ns": 146688.256
+        }
+      },
+      "monolithic": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 134217728,
+          "encoding": "4-bit affine K and V with FP16 scales",
+          "group_size": 128,
+          "name": "W4A16",
+          "scales_bytes": 4194304,
+          "total_bytes": 138412032,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "monolithic_attention",
+        "dependency_latency_ns": null,
+        "latency_model_valid": false,
+        "scratch_bytes": 4202496,
+        "scratch_level": "local scores and query",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 32768
+        },
+        "stages": {
+          "monolithic_ns": null
+        },
+        "tile_size": 0,
+        "traffic": {
+          "hbm_read_bytes": 138420224,
+          "hbm_total_bytes": 138428416,
+          "hbm_write_bytes": 8192,
+          "local_read_bytes": 4202496,
+          "local_total_bytes": 8404992,
+          "local_write_bytes": 4202496
+        }
+      },
+      "shape": {
+        "d": 128,
+        "h": 32,
+        "s": 32768
+      },
+      "split": {
+        "cache_format": {
+          "asymmetric_zero_points": false,
+          "codes_bytes": 134217728,
+          "encoding": "4-bit affine K and V with FP16 scales",
+          "group_size": 128,
+          "name": "W4A16",
+          "scales_bytes": 4194304,
+          "total_bytes": 138412032,
+          "zero_points_bytes": 0
+        },
+        "dataflow": "split_attention",
+        "dependency_latency_ns": 146688.256,
+        "latency_model_valid": true,
+        "scratch_bytes": 2129920,
+        "scratch_level": "HBM partials",
+        "shape": {
+          "d": 128,
+          "h": 32,
+          "s": 32768
+        },
+        "stages": {
+          "phase1_ns": 142550.144,
+          "phase2_ns": 4138.112
+        },
+        "tile_size": 256,
+        "traffic": {
+          "hbm_read_bytes": 140550144,
+          "hbm_total_bytes": 142688256,
+          "hbm_write_bytes": 2138112,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    }
+  ],
+  "claim_scope": "Deterministic analytical accounting and illustrative dependency latency. No hardware was executed and no hardware performance is claimed.",
+  "coverage": {
+    "attention_shapes": [
+      {
+        "d": 128,
+        "h": 32,
+        "s": 8192
+      },
+      {
+        "d": 128,
+        "h": 32,
+        "s": 32768
+      }
+    ],
+    "attention_tile_size": 256,
+    "excluded": "Numerical outputs, RTL, cycles, power, thermal behavior, measured latency, and claims about Etched hardware",
+    "gemm_shapes": [
+      {
+        "k": 4096,
+        "m": 1,
+        "n": 4096
+      },
+      {
+        "k": 4096,
+        "m": 8,
+        "n": 4096
+      },
+      {
+        "k": 4096,
+        "m": 1,
+        "n": 1000
+      }
+    ],
+    "partitions": 32
+  },
+  "gemm_mxfp4": [
+    {
+      "format": "MXFP4",
+      "fused": {
+        "dataflow": "fused",
+        "dependency_latency_ns": 10929.28,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "E2M1 codes",
+          "group_size": 32,
+          "name": "MXFP4",
+          "scale_encoding": "E8M0"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "codes_bytes": 8388608,
+          "scales_bytes": 524288,
+          "total_bytes": 8912896,
+          "zero_points_bytes": 0
+        },
+        "scratch_bytes": 0,
+        "shape": {
+          "k": 4096,
+          "m": 1,
+          "n": 4096
+        },
+        "stages": {
+          "fused_ns": 10929.28
+        },
+        "traffic": {
+          "hbm_read_bytes": 8921088,
+          "hbm_total_bytes": 8929280,
+          "hbm_write_bytes": 8192,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      },
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "fused_ns": 12929.28,
+          "partitioned_ns": 13429.28,
+          "two_pass_ns": 84038.144
+        },
+        "half_hbm_bandwidth": {
+          "fused_ns": 19858.56,
+          "partitioned_ns": 20358.56,
+          "two_pass_ns": 156076.288
+        },
+        "nominal": {
+          "fused_ns": 10929.28,
+          "partitioned_ns": 11429.28,
+          "two_pass_ns": 80038.144
+        }
+      },
+      "partitioned": {
+        "active_partition_fraction": 1.0,
+        "broadcast_activations": true,
+        "columns_per_partition": [
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128
+        ],
+        "dataflow": "partitioned_tensor_array",
+        "dependency_latency_ns": 11429.28,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "E2M1 codes",
+          "group_size": 32,
+          "name": "MXFP4",
+          "scale_encoding": "E8M0"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "max_shard_bytes": 278528,
+          "total_bytes": 8912896
+        },
+        "padded_occupancy": 1.0,
+        "partitions": 32,
+        "scratch_bytes_per_partition_max": 286976,
+        "shape": {
+          "k": 4096,
+          "m": 1,
+          "n": 4096
+        },
+        "sram_bytes_per_partition": 524288,
+        "stages": {
+          "partitioned_ns": 11429.28
+        },
+        "traffic": {
+          "hbm_read_bytes": 8921088,
+          "hbm_total_bytes": 8929280,
+          "hbm_write_bytes": 8192,
+          "local_read_bytes": 9183232,
+          "local_total_bytes": 18366464,
+          "local_write_bytes": 9183232
+        }
+      },
+      "partitions": 32,
+      "shape": {
+        "k": 4096,
+        "m": 1,
+        "n": 4096
+      },
+      "two_pass": {
+        "dataflow": "two_pass",
+        "dependency_latency_ns": 80038.144,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "E2M1 codes",
+          "group_size": 32,
+          "name": "MXFP4",
+          "scale_encoding": "E8M0"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "codes_bytes": 8388608,
+          "scales_bytes": 524288,
+          "total_bytes": 8912896,
+          "zero_points_bytes": 0
+        },
+        "scratch_bytes": 33554432,
+        "shape": {
+          "k": 4096,
+          "m": 1,
+          "n": 4096
+        },
+        "stages": {
+          "dequant_ns": 44467.328,
+          "gemm_ns": 35570.816
+        },
+        "traffic": {
+          "hbm_read_bytes": 42475520,
+          "hbm_total_bytes": 76038144,
+          "hbm_write_bytes": 33562624,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    },
+    {
+      "format": "MXFP4",
+      "fused": {
+        "dataflow": "fused",
+        "dependency_latency_ns": 69108.864,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "E2M1 codes",
+          "group_size": 32,
+          "name": "MXFP4",
+          "scale_encoding": "E8M0"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "codes_bytes": 8388608,
+          "scales_bytes": 524288,
+          "total_bytes": 8912896,
+          "zero_points_bytes": 0
+        },
+        "scratch_bytes": 0,
+        "shape": {
+          "k": 4096,
+          "m": 8,
+          "n": 4096
+        },
+        "stages": {
+          "fused_ns": 69108.864
+        },
+        "traffic": {
+          "hbm_read_bytes": 8978432,
+          "hbm_total_bytes": 9043968,
+          "hbm_write_bytes": 65536,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      },
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "fused_ns": 71108.864,
+          "partitioned_ns": 13543.968,
+          "two_pass_ns": 117576.19200000001
+        },
+        "half_hbm_bandwidth": {
+          "fused_ns": 69108.864,
+          "partitioned_ns": 20587.936,
+          "two_pass_ns": 156305.664
+        },
+        "nominal": {
+          "fused_ns": 69108.864,
+          "partitioned_ns": 11543.968,
+          "two_pass_ns": 113576.19200000001
+        }
+      },
+      "partitioned": {
+        "active_partition_fraction": 1.0,
+        "broadcast_activations": true,
+        "columns_per_partition": [
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128
+        ],
+        "dataflow": "partitioned_tensor_array",
+        "dependency_latency_ns": 11543.968,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "E2M1 codes",
+          "group_size": 32,
+          "name": "MXFP4",
+          "scale_encoding": "E8M0"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "max_shard_bytes": 278528,
+          "total_bytes": 8912896
+        },
+        "padded_occupancy": 1.0,
+        "partitions": 32,
+        "scratch_bytes_per_partition_max": 346112,
+        "shape": {
+          "k": 4096,
+          "m": 8,
+          "n": 4096
+        },
+        "sram_bytes_per_partition": 524288,
+        "stages": {
+          "partitioned_ns": 11543.968
+        },
+        "traffic": {
+          "hbm_read_bytes": 8978432,
+          "hbm_total_bytes": 9043968,
+          "hbm_write_bytes": 65536,
+          "local_read_bytes": 11075584,
+          "local_total_bytes": 22151168,
+          "local_write_bytes": 11075584
+        }
+      },
+      "partitions": 32,
+      "shape": {
+        "k": 4096,
+        "m": 8,
+        "n": 4096
+      },
+      "two_pass": {
+        "dataflow": "two_pass",
+        "dependency_latency_ns": 113576.19200000001,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "E2M1 codes",
+          "group_size": 32,
+          "name": "MXFP4",
+          "scale_encoding": "E8M0"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "codes_bytes": 8388608,
+          "scales_bytes": 524288,
+          "total_bytes": 8912896,
+          "zero_points_bytes": 0
+        },
+        "scratch_bytes": 33554432,
+        "shape": {
+          "k": 4096,
+          "m": 8,
+          "n": 4096
+        },
+        "stages": {
+          "dequant_ns": 44467.328,
+          "gemm_ns": 69108.864
+        },
+        "traffic": {
+          "hbm_read_bytes": 42532864,
+          "hbm_total_bytes": 76152832,
+          "hbm_write_bytes": 33619968,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    },
+    {
+      "format": "MXFP4",
+      "fused": {
+        "dataflow": "fused",
+        "dependency_latency_ns": 4186.192,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "E2M1 codes",
+          "group_size": 32,
+          "name": "MXFP4",
+          "scale_encoding": "E8M0"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "codes_bytes": 2048000,
+          "scales_bytes": 128000,
+          "total_bytes": 2176000,
+          "zero_points_bytes": 0
+        },
+        "scratch_bytes": 0,
+        "shape": {
+          "k": 4096,
+          "m": 1,
+          "n": 1000
+        },
+        "stages": {
+          "fused_ns": 4186.192
+        },
+        "traffic": {
+          "hbm_read_bytes": 2184192,
+          "hbm_total_bytes": 2186192,
+          "hbm_write_bytes": 2000,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      },
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "fused_ns": 6186.192,
+          "partitioned_ns": 6686.192,
+          "two_pass_ns": 26570.192
+        },
+        "half_hbm_bandwidth": {
+          "fused_ns": 6372.384,
+          "partitioned_ns": 6872.384,
+          "two_pass_ns": 41140.384
+        },
+        "nominal": {
+          "fused_ns": 4186.192,
+          "partitioned_ns": 4686.192,
+          "two_pass_ns": 22570.192
+        }
+      },
+      "partitioned": {
+        "active_partition_fraction": 1.0,
+        "broadcast_activations": true,
+        "columns_per_partition": [
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          32,
+          8
+        ],
+        "dataflow": "partitioned_tensor_array",
+        "dependency_latency_ns": 4686.192,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "E2M1 codes",
+          "group_size": 32,
+          "name": "MXFP4",
+          "scale_encoding": "E8M0"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "max_shard_bytes": 69632,
+          "total_bytes": 2176000
+        },
+        "padded_occupancy": 0.9765625,
+        "partitions": 32,
+        "scratch_bytes_per_partition_max": 77888,
+        "shape": {
+          "k": 4096,
+          "m": 1,
+          "n": 1000
+        },
+        "sram_bytes_per_partition": 524288,
+        "stages": {
+          "partitioned_ns": 4686.192
+        },
+        "traffic": {
+          "hbm_read_bytes": 2184192,
+          "hbm_total_bytes": 2186192,
+          "hbm_write_bytes": 2000,
+          "local_read_bytes": 2440144,
+          "local_total_bytes": 4880288,
+          "local_write_bytes": 2440144
+        }
+      },
+      "partitions": 32,
+      "shape": {
+        "k": 4096,
+        "m": 1,
+        "n": 1000
+      },
+      "two_pass": {
+        "dataflow": "two_pass",
+        "dependency_latency_ns": 22570.192,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "E2M1 codes",
+          "group_size": 32,
+          "name": "MXFP4",
+          "scale_encoding": "E8M0"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "codes_bytes": 2048000,
+          "scales_bytes": 128000,
+          "total_bytes": 2176000,
+          "zero_points_bytes": 0
+        },
+        "scratch_bytes": 8192000,
+        "shape": {
+          "k": 4096,
+          "m": 1,
+          "n": 1000
+        },
+        "stages": {
+          "dequant_ns": 12368.0,
+          "gemm_ns": 10202.192
+        },
+        "traffic": {
+          "hbm_read_bytes": 10376192,
+          "hbm_total_bytes": 18570192,
+          "hbm_write_bytes": 8194000,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    }
+  ],
+  "gemm_w4a16_comparator": [
+    {
+      "format": "W4A16",
+      "fused": {
+        "dataflow": "fused",
+        "dependency_latency_ns": 10667.136,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "4-bit affine codes",
+          "group_size": 128,
+          "name": "W4A16",
+          "scale_encoding": "FP16"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "codes_bytes": 8388608,
+          "scales_bytes": 262144,
+          "total_bytes": 8650752,
+          "zero_points_bytes": 0
+        },
+        "scratch_bytes": 0,
+        "shape": {
+          "k": 4096,
+          "m": 1,
+          "n": 4096
+        },
+        "stages": {
+          "fused_ns": 10667.136
+        },
+        "traffic": {
+          "hbm_read_bytes": 8658944,
+          "hbm_total_bytes": 8667136,
+          "hbm_write_bytes": 8192,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      },
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "fused_ns": 12667.136,
+          "partitioned_ns": 13167.136,
+          "two_pass_ns": 83776.0
+        },
+        "half_hbm_bandwidth": {
+          "fused_ns": 19334.272,
+          "partitioned_ns": 19834.272,
+          "two_pass_ns": 155552.0
+        },
+        "nominal": {
+          "fused_ns": 10667.136,
+          "partitioned_ns": 11167.136,
+          "two_pass_ns": 79776.0
+        }
+      },
+      "partitioned": {
+        "active_partition_fraction": 1.0,
+        "broadcast_activations": true,
+        "columns_per_partition": [
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128
+        ],
+        "dataflow": "partitioned_tensor_array",
+        "dependency_latency_ns": 11167.136,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "4-bit affine codes",
+          "group_size": 128,
+          "name": "W4A16",
+          "scale_encoding": "FP16"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "max_shard_bytes": 270336,
+          "total_bytes": 8650752
+        },
+        "padded_occupancy": 1.0,
+        "partitions": 32,
+        "scratch_bytes_per_partition_max": 278784,
+        "shape": {
+          "k": 4096,
+          "m": 1,
+          "n": 4096
+        },
+        "sram_bytes_per_partition": 524288,
+        "stages": {
+          "partitioned_ns": 11167.136
+        },
+        "traffic": {
+          "hbm_read_bytes": 8658944,
+          "hbm_total_bytes": 8667136,
+          "hbm_write_bytes": 8192,
+          "local_read_bytes": 8921088,
+          "local_total_bytes": 17842176,
+          "local_write_bytes": 8921088
+        }
+      },
+      "partitions": 32,
+      "shape": {
+        "k": 4096,
+        "m": 1,
+        "n": 4096
+      },
+      "two_pass": {
+        "dataflow": "two_pass",
+        "dependency_latency_ns": 79776.0,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "4-bit affine codes",
+          "group_size": 128,
+          "name": "W4A16",
+          "scale_encoding": "FP16"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "codes_bytes": 8388608,
+          "scales_bytes": 262144,
+          "total_bytes": 8650752,
+          "zero_points_bytes": 0
+        },
+        "scratch_bytes": 33554432,
+        "shape": {
+          "k": 4096,
+          "m": 1,
+          "n": 4096
+        },
+        "stages": {
+          "dequant_ns": 44205.184,
+          "gemm_ns": 35570.816
+        },
+        "traffic": {
+          "hbm_read_bytes": 42213376,
+          "hbm_total_bytes": 75776000,
+          "hbm_write_bytes": 33562624,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    },
+    {
+      "format": "W4A16",
+      "fused": {
+        "dataflow": "fused",
+        "dependency_latency_ns": 69108.864,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "4-bit affine codes",
+          "group_size": 128,
+          "name": "W4A16",
+          "scale_encoding": "FP16"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "codes_bytes": 8388608,
+          "scales_bytes": 262144,
+          "total_bytes": 8650752,
+          "zero_points_bytes": 0
+        },
+        "scratch_bytes": 0,
+        "shape": {
+          "k": 4096,
+          "m": 8,
+          "n": 4096
+        },
+        "stages": {
+          "fused_ns": 69108.864
+        },
+        "traffic": {
+          "hbm_read_bytes": 8716288,
+          "hbm_total_bytes": 8781824,
+          "hbm_write_bytes": 65536,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      },
+      "latency_sensitivity": {
+        "double_stage_latency": {
+          "fused_ns": 71108.864,
+          "partitioned_ns": 13281.824,
+          "two_pass_ns": 117314.04800000001
+        },
+        "half_hbm_bandwidth": {
+          "fused_ns": 69108.864,
+          "partitioned_ns": 20063.648,
+          "two_pass_ns": 155781.376
+        },
+        "nominal": {
+          "fused_ns": 69108.864,
+          "partitioned_ns": 11281.824,
+          "two_pass_ns": 113314.04800000001
+        }
+      },
+      "partitioned": {
+        "active_partition_fraction": 1.0,
+        "broadcast_activations": true,
+        "columns_per_partition": [
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128,
+          128
+        ],
+        "dataflow": "partitioned_tensor_array",
+        "dependency_latency_ns": 11281.824,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "4-bit affine codes",
+          "group_size": 128,
+          "name": "W4A16",
+          "scale_encoding": "FP16"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "max_shard_bytes": 270336,
+          "total_bytes": 8650752
+        },
+        "padded_occupancy": 1.0,
+        "partitions": 32,
+        "scratch_bytes_per_partition_max": 337920,
+        "shape": {
+          "k": 4096,
+          "m": 8,
+          "n": 4096
+        },
+        "sram_bytes_per_partition": 524288,
+        "stages": {
+          "partitioned_ns": 11281.824
+        },
+        "traffic": {
+          "hbm_read_bytes": 8716288,
+          "hbm_total_bytes": 8781824,
+          "hbm_write_bytes": 65536,
+          "local_read_bytes": 10813440,
+          "local_total_bytes": 21626880,
+          "local_write_bytes": 10813440
+        }
+      },
+      "partitions": 32,
+      "shape": {
+        "k": 4096,
+        "m": 8,
+        "n": 4096
+      },
+      "two_pass": {
+        "dataflow": "two_pass",
+        "dependency_latency_ns": 113314.04800000001,
+        "format": {
+          "asymmetric_zero_points": false,
+          "element_encoding": "4-bit affine codes",
+          "group_size": 128,
+          "name": "W4A16",
+          "scale_encoding": "FP16"
+        },
+        "latency_model_valid": true,
+        "packed_weights": {
+          "codes_bytes": 8388608,
+          "scales_bytes": 262144,
+          "total_bytes": 8650752,
+          "zero_points_bytes": 0
+        },
+        "scratch_bytes": 33554432,
+        "shape": {
+          "k": 4096,
+          "m": 8,
+          "n": 4096
+        },
+        "stages": {
+          "dequant_ns": 44205.184,
+          "gemm_ns": 69108.864
+        },
+        "traffic": {
+          "hbm_read_bytes": 42270720,
+          "hbm_total_bytes": 75890688,
+          "hbm_write_bytes": 33619968,
+          "local_read_bytes": 0,
+          "local_total_bytes": 0,
+          "local_write_bytes": 0
+        }
+      }
+    }
+  ],
+  "model_scenarios": {
+    "double_stage_latency": {
+      "broadcast_latency_ns": 500.0,
+      "dequant_elements_per_ns": 2000.0,
+      "hbm_bytes_per_ns": 1000.0,
+      "local_bytes_per_ns": 4000.0,
+      "macs_per_partition_ns": 2000.0,
+      "sram_bytes_per_partition": 524288,
+      "stage_latency_ns": 4000.0
+    },
+    "half_hbm_bandwidth": {
+      "broadcast_latency_ns": 500.0,
+      "dequant_elements_per_ns": 2000.0,
+      "hbm_bytes_per_ns": 500.0,
+      "local_bytes_per_ns": 4000.0,
+      "macs_per_partition_ns": 2000.0,
+      "sram_bytes_per_partition": 524288,
+      "stage_latency_ns": 2000.0
+    },
+    "nominal": {
+      "broadcast_latency_ns": 500.0,
+      "dequant_elements_per_ns": 2000.0,
+      "hbm_bytes_per_ns": 1000.0,
+      "local_bytes_per_ns": 4000.0,
+      "macs_per_partition_ns": 2000.0,
+      "sram_bytes_per_partition": 524288,
+      "stage_latency_ns": 2000.0
+    }
+  },
+  "numeric_formats": {
+    "FP16": "16-bit activations, outputs, and FP16 KV baseline",
+    "FP8_E4M3_KV": "E4M3 K/V elements with FP16 scales per 128-element group",
+    "MXFP4": "E2M1 elements with one E8M0 scale per 32 elements",
+    "W4A16": "4-bit affine elements with FP16 scales per group"
+  },
+  "schema_version": 1
+}
