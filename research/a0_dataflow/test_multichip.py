@@ -202,6 +202,13 @@ class MultiChipRunnerTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertTrue(first["output_bits_identical"])
         self.assertEqual(first["two_device"]["collective"]["event"]["cycles"], 41)
+        self.assertEqual(first["three_device"]["collective"]["event"]["cycles"], 59)
+        self.assertEqual(first["coverage"]["device_counts"], [1, 2, 3])
+        self.assertEqual(first["coverage"]["three_device_partitions"], [[0, 32], [32, 64], [64, 80]])
+        self.assertGreater(
+            first["three_device"]["interconnect"]["total_bytes"],
+            first["two_device"]["interconnect"]["total_bytes"],
+        )
         expected = json.dumps(first, indent=2, sort_keys=True) + "\n"
         self.assertEqual((DIRECTORY / "multichip_results.json").read_text(), expected)
 
@@ -277,6 +284,9 @@ class QemuHostIntegrationTests(unittest.TestCase):
 
     def test_qemu_two_device_host(self) -> None:
         self.run_qemu_host(2)
+
+    def test_qemu_three_device_host(self) -> None:
+        self.run_qemu_host(3)
 
 
 if __name__ == "__main__":

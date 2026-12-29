@@ -52,8 +52,15 @@ def build_multichip_report() -> dict[str, Any]:
         interconnect=INTERCONNECT,
         oracle=oracle_gemm,
     )
-    if single.outputs != dual.outputs:
-        raise RuntimeError("single-device and two-device output bits differ")
+    triple = run_gemm(
+        activations,
+        weights,
+        device_count=3,
+        interconnect=INTERCONNECT,
+        oracle=oracle_gemm,
+    )
+    if any(result.outputs != single.outputs for result in (dual, triple)):
+        raise RuntimeError("output bits differ across supported device counts")
     return {
         "schema_version": 1,
         "claim_scope": "Functional exact-arithmetic correctness and deterministic transport/reduction schedules. Arithmetic execution time and hardware performance are excluded.",
@@ -63,15 +70,18 @@ def build_multichip_report() -> dict[str, Any]:
             "outputs": "Canonical signed 512-bit coefficient and signed 32-bit exponent; zero is uniquely encoded as coefficient 0 and exponent 0",
             "malformed_inputs": "E8M0 scale 0xFF and non-finite FP16 activations are rejected",
         },
-        "partition_contract": "Split K at whole 32-element MXFP4 block boundaries. Two devices require at least two blocks; a ragged final block remains in the second shard.",
+        "partition_contract": "Split K at whole 32-element MXFP4 block boundaries. Support any positive device count up to ceil(K/32), distribute whole blocks by quotient/remainder, and leave a ragged final block in the last shard.",
         "collective_contract": "Reduce in ascending device_id, align exact coefficients to the minimum exponent, sum in signed 512-bit arithmetic, and canonicalize",
         "single_device": single.as_dict(),
         "two_device": dual.as_dict(),
+        "three_device": triple.as_dict(),
         "output_bits_identical": True,
         "coverage": {
             "shape": {"m": 2, "n": 3, "k": 80},
+            "device_counts": [1, 2, 3],
             "single_device_partitions": [[0, 80]],
             "two_device_partitions": [[0, 64], [64, 80]],
+            "three_device_partitions": [[0, 32], [32, 64], [64, 80]],
             "oracle": "Independent exact rational arithmetic with separate FP16 and MXFP4 decoding",
             "excluded": "KPM, RTL, physical hardware, measured latency, power, thermal behavior, and performance claims",
         },
