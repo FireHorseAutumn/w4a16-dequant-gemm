@@ -1,5 +1,13 @@
 {
-  "claim_scope": "Functional exact-arithmetic correctness and deterministic transport/reduction schedules. Arithmetic execution time and hardware performance are excluded.",
+  "arithmetic_model": {
+    "dot_product_terms_per_cycle": 2,
+    "exact_reduction_terms_per_cycle": 1,
+    "fp16_activations_per_cycle": 4,
+    "mxfp4_decodes_per_cycle": 4,
+    "overlap_transport": true,
+    "pipeline_arithmetic": true
+  },
+  "claim_scope": "Functional exact-arithmetic correctness and deterministic declared-rate arithmetic, transport, and reduction schedules. Hardware performance is excluded.",
   "collective_contract": "Reduce in ascending device_id, align exact coefficients to the minimum exponent, sum in signed 512-bit arithmetic, and canonicalize",
   "coverage": {
     "device_counts": [
@@ -55,6 +63,105 @@
   "partition_contract": "Split K at whole 32-element MXFP4 block boundaries. Support any positive device count up to ceil(K/32), distribute whole blocks by quotient/remainder, and leave a ragged final block in the last shard.",
   "schema_version": 1,
   "single_device": {
+    "arithmetic": {
+      "collective_arithmetic": {
+        "cycles": 6,
+        "end_cycle": 769,
+        "operations": 6,
+        "phase": "collective_arithmetic",
+        "sequence": 4,
+        "start_cycle": 763
+      },
+      "collective_control": {
+        "cycles": 23,
+        "end_cycle": 763,
+        "phase": "collective_control",
+        "sequence": 3,
+        "start_cycle": 740
+      },
+      "compute_critical_path_cycles": 594,
+      "devices": [
+        {
+          "activation_cycles": 120,
+          "arithmetic_cycles": 588,
+          "decode_cycles": 120,
+          "device_id": 0,
+          "dot_cycles": 240,
+          "end_cycle": 664,
+          "frontend_cycles": 240,
+          "local_reduction_cycles": 348,
+          "operations": {
+            "dot_product_terms": 480,
+            "fp16_activation_handling": 480,
+            "local_exact_reduction_terms": 348,
+            "mxfp4_decodes": 480
+          },
+          "start_cycle": 76
+        }
+      ],
+      "dominant_resource": "compute",
+      "model": {
+        "dot_product_terms_per_cycle": 2,
+        "exact_reduction_terms_per_cycle": 1,
+        "fp16_activations_per_cycle": 4,
+        "mxfp4_decodes_per_cycle": 4,
+        "overlap_transport": true,
+        "pipeline_arithmetic": true
+      },
+      "operation_totals": {
+        "dot_product_terms": 480,
+        "fp16_activation_handling": 480,
+        "local_exact_reduction_terms": 348,
+        "mxfp4_decodes": 480
+      },
+      "overlap_semantics": "Requests share one serialized link. With overlap_transport, all requests are sent in ascending device order, each device computes after its request, and ordered responses use the link when both the device and link are ready. Decode, FP16 handling, and dot issue are pipelined when pipeline_arithmetic is true; local exact reduction follows the dot stream. Collective control and exact collective arithmetic start after the final ordered response.",
+      "schedule_cycles": 769,
+      "schedule_trace": [
+        {
+          "bytes": 1095,
+          "cycles": 76,
+          "device_id": 0,
+          "end_cycle": 76,
+          "phase": "request",
+          "sequence": 0,
+          "start_cycle": 0
+        },
+        {
+          "cycles": 588,
+          "device_id": 0,
+          "end_cycle": 664,
+          "phase": "device_arithmetic",
+          "sequence": 1,
+          "start_cycle": 76
+        },
+        {
+          "bytes": 1100,
+          "cycles": 76,
+          "device_id": 0,
+          "end_cycle": 740,
+          "phase": "response",
+          "sequence": 2,
+          "start_cycle": 664
+        },
+        {
+          "cycles": 23,
+          "end_cycle": 763,
+          "phase": "collective_control",
+          "sequence": 3,
+          "start_cycle": 740
+        },
+        {
+          "cycles": 6,
+          "end_cycle": 769,
+          "operations": 6,
+          "phase": "collective_arithmetic",
+          "sequence": 4,
+          "start_cycle": 763
+        }
+      ],
+      "scope": "Declared-rate arithmetic and dependency cycles only; these are not hardware timings",
+      "transport_control_cycles": 175
+    },
     "collective": {
       "contract": "Reduce in ascending device_id, align canonical signed 512-bit coefficients to the minimum exponent, sum exactly, and canonicalize",
       "event": {
@@ -224,6 +331,191 @@
     }
   },
   "three_device": {
+    "arithmetic": {
+      "collective_arithmetic": {
+        "cycles": 18,
+        "end_cycle": 584,
+        "operations": 18,
+        "phase": "collective_arithmetic",
+        "sequence": 10,
+        "start_cycle": 566
+      },
+      "collective_control": {
+        "cycles": 59,
+        "end_cycle": 566,
+        "phase": "collective_control",
+        "sequence": 9,
+        "start_cycle": 507
+      },
+      "compute_critical_path_cycles": 255,
+      "devices": [
+        {
+          "activation_cycles": 48,
+          "arithmetic_cycles": 237,
+          "decode_cycles": 48,
+          "device_id": 0,
+          "dot_cycles": 96,
+          "end_cycle": 279,
+          "frontend_cycles": 96,
+          "local_reduction_cycles": 141,
+          "operations": {
+            "dot_product_terms": 192,
+            "fp16_activation_handling": 192,
+            "local_exact_reduction_terms": 141,
+            "mxfp4_decodes": 192
+          },
+          "start_cycle": 42
+        },
+        {
+          "activation_cycles": 48,
+          "arithmetic_cycles": 234,
+          "decode_cycles": 48,
+          "device_id": 1,
+          "dot_cycles": 96,
+          "end_cycle": 318,
+          "frontend_cycles": 96,
+          "local_reduction_cycles": 138,
+          "operations": {
+            "dot_product_terms": 192,
+            "fp16_activation_handling": 192,
+            "local_exact_reduction_terms": 138,
+            "mxfp4_decodes": 192
+          },
+          "start_cycle": 84
+        },
+        {
+          "activation_cycles": 24,
+          "arithmetic_cycles": 117,
+          "decode_cycles": 24,
+          "device_id": 2,
+          "dot_cycles": 48,
+          "end_cycle": 232,
+          "frontend_cycles": 48,
+          "local_reduction_cycles": 69,
+          "operations": {
+            "dot_product_terms": 96,
+            "fp16_activation_handling": 96,
+            "local_exact_reduction_terms": 69,
+            "mxfp4_decodes": 96
+          },
+          "start_cycle": 115
+        }
+      ],
+      "dominant_resource": "transport_and_control",
+      "model": {
+        "dot_product_terms_per_cycle": 2,
+        "exact_reduction_terms_per_cycle": 1,
+        "fp16_activations_per_cycle": 4,
+        "mxfp4_decodes_per_cycle": 4,
+        "overlap_transport": true,
+        "pipeline_arithmetic": true
+      },
+      "operation_totals": {
+        "dot_product_terms": 480,
+        "fp16_activation_handling": 480,
+        "local_exact_reduction_terms": 348,
+        "mxfp4_decodes": 480
+      },
+      "overlap_semantics": "Requests share one serialized link. With overlap_transport, all requests are sent in ascending device order, each device computes after its request, and ordered responses use the link when both the device and link are ready. Decode, FP16 handling, and dot issue are pipelined when pipeline_arithmetic is true; local exact reduction follows the dot stream. Collective control and exact collective arithmetic start after the final ordered response.",
+      "schedule_cycles": 584,
+      "schedule_trace": [
+        {
+          "bytes": 555,
+          "cycles": 42,
+          "device_id": 0,
+          "end_cycle": 42,
+          "phase": "request",
+          "sequence": 0,
+          "start_cycle": 0
+        },
+        {
+          "bytes": 556,
+          "cycles": 42,
+          "device_id": 1,
+          "end_cycle": 84,
+          "phase": "request",
+          "sequence": 1,
+          "start_cycle": 42
+        },
+        {
+          "cycles": 237,
+          "device_id": 0,
+          "end_cycle": 279,
+          "phase": "device_arithmetic",
+          "sequence": 2,
+          "start_cycle": 42
+        },
+        {
+          "bytes": 380,
+          "cycles": 31,
+          "device_id": 2,
+          "end_cycle": 115,
+          "phase": "request",
+          "sequence": 3,
+          "start_cycle": 84
+        },
+        {
+          "cycles": 234,
+          "device_id": 1,
+          "end_cycle": 318,
+          "phase": "device_arithmetic",
+          "sequence": 4,
+          "start_cycle": 84
+        },
+        {
+          "cycles": 117,
+          "device_id": 2,
+          "end_cycle": 232,
+          "phase": "device_arithmetic",
+          "sequence": 5,
+          "start_cycle": 115
+        },
+        {
+          "bytes": 1100,
+          "cycles": 76,
+          "device_id": 0,
+          "end_cycle": 355,
+          "phase": "response",
+          "sequence": 6,
+          "start_cycle": 279
+        },
+        {
+          "bytes": 1098,
+          "cycles": 76,
+          "device_id": 1,
+          "end_cycle": 431,
+          "phase": "response",
+          "sequence": 7,
+          "start_cycle": 355
+        },
+        {
+          "bytes": 1101,
+          "cycles": 76,
+          "device_id": 2,
+          "end_cycle": 507,
+          "phase": "response",
+          "sequence": 8,
+          "start_cycle": 431
+        },
+        {
+          "cycles": 59,
+          "end_cycle": 566,
+          "phase": "collective_control",
+          "sequence": 9,
+          "start_cycle": 507
+        },
+        {
+          "cycles": 18,
+          "end_cycle": 584,
+          "operations": 18,
+          "phase": "collective_arithmetic",
+          "sequence": 10,
+          "start_cycle": 566
+        }
+      ],
+      "scope": "Declared-rate arithmetic and dependency cycles only; these are not hardware timings",
+      "transport_control_cycles": 402
+    },
     "collective": {
       "contract": "Reduce in ascending device_id, align canonical signed 512-bit coefficients to the minimum exponent, sum exactly, and canonicalize",
       "event": {
@@ -595,6 +887,148 @@
     }
   },
   "two_device": {
+    "arithmetic": {
+      "collective_arithmetic": {
+        "cycles": 12,
+        "end_cycle": 741,
+        "operations": 12,
+        "phase": "collective_arithmetic",
+        "sequence": 7,
+        "start_cycle": 729
+      },
+      "collective_control": {
+        "cycles": 41,
+        "end_cycle": 729,
+        "phase": "collective_control",
+        "sequence": 6,
+        "start_cycle": 688
+      },
+      "compute_critical_path_cycles": 483,
+      "devices": [
+        {
+          "activation_cycles": 96,
+          "arithmetic_cycles": 471,
+          "decode_cycles": 96,
+          "device_id": 0,
+          "dot_cycles": 192,
+          "end_cycle": 536,
+          "frontend_cycles": 192,
+          "local_reduction_cycles": 279,
+          "operations": {
+            "dot_product_terms": 384,
+            "fp16_activation_handling": 384,
+            "local_exact_reduction_terms": 279,
+            "mxfp4_decodes": 384
+          },
+          "start_cycle": 65
+        },
+        {
+          "activation_cycles": 24,
+          "arithmetic_cycles": 117,
+          "decode_cycles": 24,
+          "device_id": 1,
+          "dot_cycles": 48,
+          "end_cycle": 213,
+          "frontend_cycles": 48,
+          "local_reduction_cycles": 69,
+          "operations": {
+            "dot_product_terms": 96,
+            "fp16_activation_handling": 96,
+            "local_exact_reduction_terms": 69,
+            "mxfp4_decodes": 96
+          },
+          "start_cycle": 96
+        }
+      ],
+      "dominant_resource": "compute",
+      "model": {
+        "dot_product_terms_per_cycle": 2,
+        "exact_reduction_terms_per_cycle": 1,
+        "fp16_activations_per_cycle": 4,
+        "mxfp4_decodes_per_cycle": 4,
+        "overlap_transport": true,
+        "pipeline_arithmetic": true
+      },
+      "operation_totals": {
+        "dot_product_terms": 480,
+        "fp16_activation_handling": 480,
+        "local_exact_reduction_terms": 348,
+        "mxfp4_decodes": 480
+      },
+      "overlap_semantics": "Requests share one serialized link. With overlap_transport, all requests are sent in ascending device order, each device computes after its request, and ordered responses use the link when both the device and link are ready. Decode, FP16 handling, and dot issue are pipelined when pipeline_arithmetic is true; local exact reduction follows the dot stream. Collective control and exact collective arithmetic start after the final ordered response.",
+      "schedule_cycles": 741,
+      "schedule_trace": [
+        {
+          "bytes": 913,
+          "cycles": 65,
+          "device_id": 0,
+          "end_cycle": 65,
+          "phase": "request",
+          "sequence": 0,
+          "start_cycle": 0
+        },
+        {
+          "bytes": 380,
+          "cycles": 31,
+          "device_id": 1,
+          "end_cycle": 96,
+          "phase": "request",
+          "sequence": 1,
+          "start_cycle": 65
+        },
+        {
+          "cycles": 471,
+          "device_id": 0,
+          "end_cycle": 536,
+          "phase": "device_arithmetic",
+          "sequence": 2,
+          "start_cycle": 65
+        },
+        {
+          "cycles": 117,
+          "device_id": 1,
+          "end_cycle": 213,
+          "phase": "device_arithmetic",
+          "sequence": 3,
+          "start_cycle": 96
+        },
+        {
+          "bytes": 1100,
+          "cycles": 76,
+          "device_id": 0,
+          "end_cycle": 612,
+          "phase": "response",
+          "sequence": 4,
+          "start_cycle": 536
+        },
+        {
+          "bytes": 1101,
+          "cycles": 76,
+          "device_id": 1,
+          "end_cycle": 688,
+          "phase": "response",
+          "sequence": 5,
+          "start_cycle": 612
+        },
+        {
+          "cycles": 41,
+          "end_cycle": 729,
+          "phase": "collective_control",
+          "sequence": 6,
+          "start_cycle": 688
+        },
+        {
+          "cycles": 12,
+          "end_cycle": 741,
+          "operations": 12,
+          "phase": "collective_arithmetic",
+          "sequence": 7,
+          "start_cycle": 729
+        }
+      ],
+      "scope": "Declared-rate arithmetic and dependency cycles only; these are not hardware timings",
+      "transport_control_cycles": 289
+    },
     "collective": {
       "contract": "Reduce in ascending device_id, align canonical signed 512-bit coefficients to the minimum exponent, sum exactly, and canonicalize",
       "event": {

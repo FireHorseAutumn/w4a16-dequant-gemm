@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from multichip import (
+    ArithmeticModel,
     FP16Activations,
     InterconnectModel,
     PackedMXFP4,
@@ -22,6 +23,7 @@ INTERCONNECT = InterconnectModel(
     reduction_base_cycles=5,
     reduction_cycles_per_output=3,
 )
+ARITHMETIC = ArithmeticModel()
 
 
 def example_workload(k: int = 80) -> tuple[FP16Activations, PackedMXFP4]:
@@ -43,6 +45,7 @@ def build_multichip_report() -> dict[str, Any]:
         weights,
         device_count=1,
         interconnect=INTERCONNECT,
+        arithmetic=ARITHMETIC,
         oracle=oracle_gemm,
     )
     dual = run_gemm(
@@ -50,6 +53,7 @@ def build_multichip_report() -> dict[str, Any]:
         weights,
         device_count=2,
         interconnect=INTERCONNECT,
+        arithmetic=ARITHMETIC,
         oracle=oracle_gemm,
     )
     triple = run_gemm(
@@ -57,13 +61,15 @@ def build_multichip_report() -> dict[str, Any]:
         weights,
         device_count=3,
         interconnect=INTERCONNECT,
+        arithmetic=ARITHMETIC,
         oracle=oracle_gemm,
     )
     if any(result.outputs != single.outputs for result in (dual, triple)):
         raise RuntimeError("output bits differ across supported device counts")
     return {
         "schema_version": 1,
-        "claim_scope": "Functional exact-arithmetic correctness and deterministic transport/reduction schedules. Arithmetic execution time and hardware performance are excluded.",
+        "claim_scope": "Functional exact-arithmetic correctness and deterministic declared-rate arithmetic, transport, and reduction schedules. Hardware performance is excluded.",
+        "arithmetic_model": ARITHMETIC.as_dict(),
         "numeric_contract": {
             "weights": "MXFP4 E2M1 codes packed eight per 32-bit word, low nibble first, with one E8M0 scale per 32 elements",
             "activations": "Finite FP16 bit patterns",

@@ -250,6 +250,42 @@ class InterconnectModel:
 
 
 @dataclass(frozen=True)
+class ArithmeticModel:
+    mxfp4_decodes_per_cycle: int = 4
+    fp16_activations_per_cycle: int = 4
+    dot_product_terms_per_cycle: int = 2
+    exact_reduction_terms_per_cycle: int = 1
+    pipeline_arithmetic: bool = True
+    overlap_transport: bool = True
+
+    def __post_init__(self) -> None:
+        _integer("mxfp4_decodes_per_cycle", self.mxfp4_decodes_per_cycle, 1)
+        _integer("fp16_activations_per_cycle", self.fp16_activations_per_cycle, 1)
+        _integer("dot_product_terms_per_cycle", self.dot_product_terms_per_cycle, 1)
+        _integer("exact_reduction_terms_per_cycle", self.exact_reduction_terms_per_cycle, 1)
+        if not isinstance(self.pipeline_arithmetic, bool) or not isinstance(self.overlap_transport, bool):
+            raise ValueError("arithmetic overlap options must be Boolean")
+
+    def throughput_cycles(self, work_items: int, rate: int) -> int:
+        _integer("work_items", work_items)
+        return ceil(work_items / rate)
+
+    def as_dict(self) -> dict[str, int | bool]:
+        return {
+            "mxfp4_decodes_per_cycle": self.mxfp4_decodes_per_cycle,
+            "fp16_activations_per_cycle": self.fp16_activations_per_cycle,
+            "dot_product_terms_per_cycle": self.dot_product_terms_per_cycle,
+            "exact_reduction_terms_per_cycle": self.exact_reduction_terms_per_cycle,
+            "pipeline_arithmetic": self.pipeline_arithmetic,
+            "overlap_transport": self.overlap_transport,
+        }
+
+    @classmethod
+    def from_dict(cls, value: dict[str, Any]) -> ArithmeticModel:
+        return cls(**value)
+
+
+@dataclass(frozen=True)
 class DeviceResponse:
     device_id: int
     m: int
@@ -417,6 +453,42 @@ def check_oracle(
 
 
 @dataclass(frozen=True)
+class ArithmeticSchedule:
+    model: ArithmeticModel
+    devices: tuple[dict[str, Any], ...]
+    collective_control: dict[str, Any]
+    collective_arithmetic: dict[str, Any]
+    schedule_trace: tuple[dict[str, Any], ...]
+    transport_control_cycles: int
+
+    def as_dict(self) -> dict[str, Any]:
+        operation_totals: dict[str, int] = {}
+        for device in self.devices:
+            for name, value in device["operations"].items():
+                operation_totals[name] = operation_totals.get(name, 0) + value
+        compute_cycles = max(device["arithmetic_cycles"] for device in self.devices) + self.collective_arithmetic["cycles"]
+        return {
+            "scope": "Declared-rate arithmetic and dependency cycles only; these are not hardware timings",
+            "model": self.model.as_dict(),
+            "overlap_semantics": (
+                "Requests share one serialized link. With overlap_transport, all requests are sent in ascending device order, "
+                "each device computes after its request, and ordered responses use the link when both the device and link are ready. "
+                "Decode, FP16 handling, and dot issue are pipelined when pipeline_arithmetic is true; local exact reduction follows "
+                "the dot stream. Collective control and exact collective arithmetic start after the final ordered response."
+            ),
+            "operation_totals": operation_totals,
+            "devices": list(self.devices),
+            "collective_control": self.collective_control,
+            "collective_arithmetic": self.collective_arithmetic,
+            "schedule_trace": list(self.schedule_trace),
+            "compute_critical_path_cycles": compute_cycles,
+            "transport_control_cycles": self.transport_control_cycles,
+            "dominant_resource": "compute" if compute_cycles > self.transport_control_cycles else "transport_and_control",
+            "schedule_cycles": self.schedule_trace[-1]["end_cycle"],
+        }
+
+
+@dataclass(frozen=True)
 class SimulationResult:
     m: int
     n: int
@@ -428,6 +500,7 @@ class SimulationResult:
     link_trace: tuple[dict[str, Any], ...]
     execution_trace: tuple[dict[str, Any], ...]
     reduction_event: dict[str, Any]
+    arithmetic_schedule: ArithmeticSchedule
 
     def as_dict(self) -> dict[str, Any]:
         request_bytes = sum(event["bytes"] for event in self.link_trace if event["phase"] == "request")
@@ -454,6 +527,7 @@ class SimulationResult:
                 "schedule_cycles": self.reduction_event["end_cycle"],
                 "scope": "Serialized host-link transfers and exact collective control only; arithmetic execution time is excluded",
             },
+            "arithmetic": self.arithmetic_schedule.as_dict(),
             "link_trace": list(self.link_trace),
             "execution_trace": list(self.execution_trace),
             "collective": {
@@ -463,17 +537,188 @@ class SimulationResult:
         }
 
 
+def _local_reduction_operations(response: DeviceResponse) -> int:
+    return len(response.execution) + sum(
+        max(event["nonzero_terms"] - 1, 0) for event in response.execution
+    )
+
+
+def _collective_reduction_operations(responses: Sequence[DeviceResponse]) -> int:
+    if not responses:
+        raise ValueError("collective arithmetic requires at least one response")
+    operations = 0
+    for output_index in range(responses[0].m * responses[0].n):
+        nonzero = sum(bool(response.partials[output_index].coefficient) for response in responses)
+        operations += 1 + max(nonzero - 1, 0)
+    return operations
+
+
+def _build_arithmetic_schedule(
+    responses: Sequence[DeviceResponse],
+    link_trace: Sequence[dict[str, Any]],
+    reduction_event: dict[str, Any],
+    model: ArithmeticModel,
+) -> ArithmeticSchedule:
+    devices = []
+    arithmetic_events = []
+    for response in responses:
+        terms = response.m * response.n * (response.k_stop - response.k_start)
+        local_reduction = _local_reduction_operations(response)
+        decode_cycles = model.throughput_cycles(terms, model.mxfp4_decodes_per_cycle)
+        activation_cycles = model.throughput_cycles(terms, model.fp16_activations_per_cycle)
+        dot_cycles = model.throughput_cycles(terms, model.dot_product_terms_per_cycle)
+        frontend_cycles = (
+            max(decode_cycles, activation_cycles, dot_cycles)
+            if model.pipeline_arithmetic
+            else decode_cycles + activation_cycles + dot_cycles
+        )
+        reduction_cycles = model.throughput_cycles(local_reduction, model.exact_reduction_terms_per_cycle)
+        arithmetic_cycles = frontend_cycles + reduction_cycles
+        devices.append({
+            "device_id": response.device_id,
+            "operations": {
+                "mxfp4_decodes": terms,
+                "fp16_activation_handling": terms,
+                "dot_product_terms": terms,
+                "local_exact_reduction_terms": local_reduction,
+            },
+            "decode_cycles": decode_cycles,
+            "activation_cycles": activation_cycles,
+            "dot_cycles": dot_cycles,
+            "frontend_cycles": frontend_cycles,
+            "local_reduction_cycles": reduction_cycles,
+            "arithmetic_cycles": arithmetic_cycles,
+        })
+        arithmetic_events.append({
+            "phase": "device_arithmetic",
+            "device_id": response.device_id,
+            "cycles": arithmetic_cycles,
+        })
+
+    requests = {event["device_id"]: event for event in link_trace if event["phase"] == "request"}
+    responses_by_id = {event["device_id"]: event for event in link_trace if event["phase"] == "response"}
+    schedule_events = []
+    cycle = 0
+    arithmetic_ends = {}
+    if model.overlap_transport:
+        for device, arithmetic_event in zip(devices, arithmetic_events):
+            device_id = device["device_id"]
+            source = requests[device_id]
+            request = {
+                "phase": "request",
+                "device_id": device_id,
+                "start_cycle": cycle,
+                "bytes": source["bytes"],
+                "cycles": source["cycles"],
+                "end_cycle": cycle + source["cycles"],
+            }
+            schedule_events.append(request)
+            cycle = request["end_cycle"]
+            arithmetic_event["start_cycle"] = cycle
+            arithmetic_event["end_cycle"] = cycle + arithmetic_event["cycles"]
+            arithmetic_ends[device_id] = arithmetic_event["end_cycle"]
+            schedule_events.append(arithmetic_event)
+            device["start_cycle"] = arithmetic_event["start_cycle"]
+            device["end_cycle"] = arithmetic_event["end_cycle"]
+        for device in devices:
+            device_id = device["device_id"]
+            source = responses_by_id[device_id]
+            start = max(cycle, arithmetic_ends[device_id])
+            response_event = {
+                "phase": "response",
+                "device_id": device_id,
+                "start_cycle": start,
+                "bytes": source["bytes"],
+                "cycles": source["cycles"],
+                "end_cycle": start + source["cycles"],
+            }
+            schedule_events.append(response_event)
+            cycle = response_event["end_cycle"]
+    else:
+        for device, arithmetic_event in zip(devices, arithmetic_events):
+            device_id = device["device_id"]
+            source = requests[device_id]
+            request = {
+                "phase": "request",
+                "device_id": device_id,
+                "start_cycle": cycle,
+                "bytes": source["bytes"],
+                "cycles": source["cycles"],
+                "end_cycle": cycle + source["cycles"],
+            }
+            schedule_events.append(request)
+            arithmetic_event["start_cycle"] = request["end_cycle"]
+            arithmetic_event["end_cycle"] = arithmetic_event["start_cycle"] + arithmetic_event["cycles"]
+            schedule_events.append(arithmetic_event)
+            device["start_cycle"] = arithmetic_event["start_cycle"]
+            device["end_cycle"] = arithmetic_event["end_cycle"]
+            source = responses_by_id[device_id]
+            response_event = {
+                "phase": "response",
+                "device_id": device_id,
+                "start_cycle": arithmetic_event["end_cycle"],
+                "bytes": source["bytes"],
+                "cycles": source["cycles"],
+                "end_cycle": arithmetic_event["end_cycle"] + source["cycles"],
+            }
+            schedule_events.append(response_event)
+            cycle = response_event["end_cycle"]
+
+    control = {
+        "phase": "collective_control",
+        "start_cycle": cycle,
+        "cycles": reduction_event["cycles"],
+        "end_cycle": cycle + reduction_event["cycles"],
+    }
+    collective_operations = _collective_reduction_operations(responses)
+    collective_cycles = model.throughput_cycles(
+        collective_operations, model.exact_reduction_terms_per_cycle
+    )
+    collective = {
+        "phase": "collective_arithmetic",
+        "start_cycle": control["end_cycle"],
+        "operations": collective_operations,
+        "cycles": collective_cycles,
+        "end_cycle": control["end_cycle"] + collective_cycles,
+    }
+    schedule_events.extend((control, collective))
+    phase_order = {
+        "request": 0,
+        "device_arithmetic": 1,
+        "response": 2,
+        "collective_control": 3,
+        "collective_arithmetic": 4,
+    }
+    schedule_events.sort(key=lambda event: (
+        event["start_cycle"],
+        phase_order[event["phase"]],
+        event.get("device_id", -1),
+    ))
+    for sequence, event in enumerate(schedule_events):
+        event["sequence"] = sequence
+    return ArithmeticSchedule(
+        model,
+        tuple(devices),
+        control,
+        collective,
+        tuple(schedule_events),
+        reduction_event["end_cycle"],
+    )
+
+
 def run_gemm(
     activations: FP16Activations,
     weights: PackedMXFP4,
     *,
     device_count: int = 1,
     interconnect: InterconnectModel | None = None,
+    arithmetic: ArithmeticModel | None = None,
     oracle: Callable[[FP16Activations, PackedMXFP4], Sequence[dict[str, Any]]] | None = None,
 ) -> SimulationResult:
     if activations.k != weights.k:
         raise ValueError("activation and weight K dimensions must match")
     interconnect = interconnect or InterconnectModel()
+    arithmetic = arithmetic or ArithmeticModel()
     ranges = partition_ranges(weights.k, device_count)
     responses = []
     link_events = []
@@ -533,6 +778,9 @@ def run_gemm(
         "output_count": activations.m * weights.n,
         "device_count": device_count,
     }
+    arithmetic_schedule = _build_arithmetic_schedule(
+        responses, link_events, reduction_event, arithmetic
+    )
     return SimulationResult(
         activations.m,
         weights.n,
@@ -544,6 +792,7 @@ def run_gemm(
         tuple(link_events),
         tuple(event for response in responses for event in response.execution),
         reduction_event,
+        arithmetic_schedule,
     )
 
 
@@ -553,6 +802,7 @@ def make_host_request(
     *,
     device_count: int,
     interconnect: InterconnectModel | None = None,
+    arithmetic: ArithmeticModel | None = None,
     verify_oracle: bool = False,
 ) -> dict[str, Any]:
     return {
@@ -562,6 +812,7 @@ def make_host_request(
         "activations": activations.as_wire(),
         "weights": weights.as_wire(),
         "interconnect": (interconnect or InterconnectModel()).as_dict(),
+        "arithmetic": (arithmetic or ArithmeticModel()).as_dict(),
         "verify_oracle": verify_oracle,
     }
 
@@ -581,6 +832,7 @@ def run_from_wire(request: dict[str, Any]) -> dict[str, Any]:
         PackedMXFP4.from_wire(request["weights"]),
         device_count=request["device_count"],
         interconnect=InterconnectModel.from_dict(request["interconnect"]),
+        arithmetic=ArithmeticModel.from_dict(request.get("arithmetic", {})),
         oracle=oracle,
     )
     return result.as_dict()
