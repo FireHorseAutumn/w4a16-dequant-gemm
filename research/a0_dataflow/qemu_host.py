@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from attention import run_attention_from_wire
 from multichip import decode_message, encode_message, run_from_wire
 
 
@@ -44,7 +45,11 @@ def serve(socket_path: Path) -> None:
         with connection:
             connection.settimeout(30.0)
             try:
-                response = run_from_wire(_receive(connection))
+                request = _receive(connection)
+                if request.get("op") == "a0_split_attention":
+                    response = run_attention_from_wire(request)
+                else:
+                    response = run_from_wire(request)
             except Exception as error:
                 _send(connection, {"error": str(error)})
                 raise
