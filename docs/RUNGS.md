@@ -622,3 +622,32 @@ Contents: `research/a0_dataflow/multichip.py`, `multichip_oracle.py`,
   `e9aa07fae290a4d580efb97d818908a3f8219c456e95015829b8f48c8d25fb8d`.
 - KPM, RTL, physical hardware execution, and performance measurement remain
   separate activations.
+
+## A0 arbitrary device-count execution (2026-12-28)
+
+- `partition_ranges()` accepts any positive device count up to `ceil(K/32)`.
+  Quotient/remainder division distributes whole 32-element MXFP4 blocks into
+  balanced nonempty shards. A ragged final block remains in the last shard.
+  Excessive device counts fail before execution.
+- The deterministic M=2, N=3, K=80 report now runs one, two, and three devices.
+  Three devices partition at 0:32, 32:64, and 64:80. Every output is bit-identical
+  across counts and matches the independent exact-rational oracle. Three devices
+  carry 4,790 bytes in 343 transfer cycles and add 59 reduction cycles, for 402
+  total declared schedule cycles. Arithmetic execution remains excluded.
+- A K=160 gate checks every supported count from one through five against the
+  independent oracle and the one-device output bits. Partition property gates
+  cover 12 shapes, including exact and ragged block tails, contiguous coverage,
+  nonempty shards, and a maximum imbalance of one block.
+- The real QEMU-user host client passes one-, two-, and three-device exchanges
+  with the oracle enabled and full-report comparison against direct execution.
+  Focused A0 result: 32/32.
+- The new numerical tests failed against the old implementation on three-device
+  rejection and the revised excessive-count contract before the partitioner
+  changed. The focused numerical classes then passed 11/11.
+- `multichip_results.json` regenerates byte-identically. SHA-256:
+  `8ea913d9313a650eb35f76604484669468f6d83a4d35c50581aebf34266018ff`.
+- Standard CMake configuration and build completed without warnings. Full CTest
+  passed 3/3, focused A0 passed 32/32, and focused KV passed 82/82. Every heavy
+  command used MemoryMax=20G. No cap-kill occurred.
+- Implementation commits: `a04e2b6` for arbitrary partitioning and numerical
+  gates, `5666217` for the three-device report and QEMU gate.

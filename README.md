@@ -17,7 +17,7 @@ reference class is Marlin / AWQ / TensorRT-LLM.
   bitwise dequant hooks.
 - Paged power-of-two pages use shift/mask addressing. The original generic
   path remains for other page sizes and as a bitwise reference.
-- CTest 3/3: 1012 device + 212928 host checks plus 29 A0 analytical and
+- CTest 3/3: 1012 device + 212928 host checks plus 32 A0 analytical and
   functional multi-chip tests, zero warnings. The focused `test_kv_next` runner
   contributes 82 of the device checks.
   compute-sanitizer memcheck and racecheck are clean on the new paths.
@@ -102,8 +102,8 @@ multi-chip suite.
 - `tests/`: oracle, device, and focused KV gates. `benchmarks/`: timing
   harnesses and `error_analysis.cpp`.
 - `research/a0_dataflow/`: CPU-only MXFP4, W4A16, and FP8 analytical accounting,
-  exact one-device/two-device functional simulation, an independent oracle,
-  QEMU-user host integration, defect tests, and deterministic reports. See its
+  arbitrary-device-count functional simulation, an independent oracle, QEMU-user
+  host integration, defect tests, and deterministic reports. See its
   [README](research/a0_dataflow/README.md).
 
 ## Deeper reading
