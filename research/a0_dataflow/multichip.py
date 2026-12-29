@@ -336,16 +336,18 @@ class FunctionalDevice:
 
 def partition_ranges(k: int, device_count: int) -> tuple[tuple[int, int], ...]:
     _integer("k", k, 1)
-    if device_count not in (1, 2):
-        raise ValueError("this artifact supports exactly one or two devices")
+    _integer("device_count", device_count, 1)
     blocks = ceil(k / 32)
-    if device_count == 2 and blocks < 2:
-        raise ValueError("two-device execution requires at least two MXFP4 blocks")
-    if device_count == 1:
-        return ((0, k),)
-    split = (blocks + 1) // 2
-    first_stop = min(split * 32, k)
-    return ((0, first_stop), (first_stop, k))
+    if device_count > blocks:
+        raise ValueError("device_count cannot exceed MXFP4 block count")
+    blocks_per_device, extra = divmod(blocks, device_count)
+    ranges = []
+    start = 0
+    for device_id in range(device_count):
+        stop = min(start + 32 * (blocks_per_device + int(device_id < extra)), k)
+        ranges.append((start, stop))
+        start = stop
+    return tuple(ranges)
 
 
 def make_partial_request(

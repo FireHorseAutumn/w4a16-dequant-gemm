@@ -24,8 +24,8 @@ INTERCONNECT = InterconnectModel(
 )
 
 
-def example_workload() -> tuple[FP16Activations, PackedMXFP4]:
-    m, n, k = 2, 3, 80
+def example_workload(k: int = 80) -> tuple[FP16Activations, PackedMXFP4]:
+    m, n = 2, 3
     values = (0.0, 0.5, 1.0, -1.5, 2.0, -0.25, 3.0, 1.25, -0.75, 0.125, -2.5)
     words = tuple(
         struct.unpack("<H", struct.pack("<e", values[index % len(values)]))[0]

@@ -73,10 +73,10 @@ class FunctionalDeviceTests(unittest.TestCase):
             FP16Activations(1, 1, (0x7C00,))
         with self.assertRaisesRegex(ValueError, "scale 0xFF"):
             pack_mxfp4(1, 32, [0] * 32, [255])
-        with self.assertRaisesRegex(ValueError, "at least two MXFP4 blocks"):
-            partition_ranges(32, 2)
-        with self.assertRaisesRegex(ValueError, "one or two devices"):
-            partition_ranges(64, 3)
+        for k, device_count in ((32, 2), (64, 3), (80, 4)):
+            with self.subTest(k=k, device_count=device_count):
+                with self.assertRaisesRegex(ValueError, "device_count cannot exceed MXFP4 block count"):
+                    partition_ranges(k, device_count)
         with self.assertRaisesRegex(ValueError, "512-bit accumulator overflow"):
             canonical_accumulator(1 << 511, 0)
 
@@ -100,17 +100,61 @@ class MultiChipTests(unittest.TestCase):
             responses.append(FunctionalDevice(device_id).execute(request))
         return responses
 
-    def test_single_and_two_device_outputs_are_bit_exact(self) -> None:
-        single = run_gemm(self.activations, self.weights, device_count=1, oracle=oracle_gemm)
-        dual = run_gemm(self.activations, self.weights, device_count=2, oracle=oracle_gemm)
-        repeated = run_gemm(self.activations, self.weights, device_count=2, oracle=oracle_gemm)
-        self.assertEqual(single.outputs, dual.outputs)
-        self.assertEqual(dual.as_dict(), repeated.as_dict())
-        self.assertEqual(single.partitions, ((0, 80),))
-        self.assertEqual(dual.partitions, ((0, 64), (64, 80)))
-        self.assertEqual(len(single.execution_trace), 6)
-        self.assertEqual(len(dual.execution_trace), 12)
-        self.assertTrue(dual.as_dict()["outputs_are_canonical"])
+    def test_supported_device_counts_produce_identical_outputs(self) -> None:
+        results = [
+            run_gemm(
+                self.activations,
+                self.weights,
+                device_count=device_count,
+                oracle=oracle_gemm,
+            )
+            for device_count in (1, 2, 3)
+        ]
+        repeated = run_gemm(self.activations, self.weights, device_count=3, oracle=oracle_gemm)
+        self.assertEqual([result.outputs for result in results], [results[0].outputs] * 3)
+        self.assertEqual(results[2].as_dict(), repeated.as_dict())
+        self.assertEqual(results[0].partitions, ((0, 80),))
+        self.assertEqual(results[1].partitions, ((0, 64), (64, 80)))
+        self.assertEqual(results[2].partitions, ((0, 32), (32, 64), (64, 80)))
+        self.assertEqual([len(result.execution_trace) for result in results], [6, 12, 18])
+        self.assertTrue(all(result.as_dict()["outputs_are_canonical"] for result in results))
+
+    def test_every_supported_device_count_matches_the_oracle(self) -> None:
+        activations, weights = example_workload(k=160)
+        expected = None
+        for device_count in range(1, 6):
+            with self.subTest(device_count=device_count):
+                result = run_gemm(
+                    activations,
+                    weights,
+                    device_count=device_count,
+                    oracle=oracle_gemm,
+                )
+                self.assertEqual(len(result.partitions), device_count)
+                if expected is None:
+                    expected = result.outputs
+                self.assertEqual(result.outputs, expected)
+
+    def test_block_partitions_are_balanced_and_nonempty(self) -> None:
+        self.assertEqual(partition_ranges(64, 2), ((0, 32), (32, 64)))
+        self.assertEqual(partition_ranges(128, 3), ((0, 64), (64, 96), (96, 128)))
+        for k in (1, 31, 32, 33, 63, 64, 65, 80, 96, 127, 128, 129):
+            block_count = ceil(k / 32)
+            for device_count in range(1, block_count + 1):
+                with self.subTest(k=k, device_count=device_count):
+                    ranges = partition_ranges(k, device_count)
+                    self.assertEqual(len(ranges), device_count)
+                    self.assertEqual(ranges[0][0], 0)
+                    self.assertEqual(ranges[-1][1], k)
+                    self.assertEqual([stop for _, stop in ranges[:-1]], [start for start, _ in ranges[1:]])
+                    shard_blocks = []
+                    for start, stop in ranges:
+                        self.assertGreater(stop, start)
+                        self.assertEqual(start % 32, 0)
+                        self.assertTrue(stop == k or stop % 32 == 0)
+                        shard_blocks.append(ceil((stop - start) / 32))
+                    self.assertEqual(sum(shard_blocks), block_count)
+                    self.assertLessEqual(max(shard_blocks) - min(shard_blocks), 1)
 
     def test_interconnect_bytes_and_cycles_are_explicit(self) -> None:
         single = run_gemm(self.activations, self.weights, device_count=1, interconnect=INTERCONNECT)
